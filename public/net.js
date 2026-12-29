@@ -41,7 +41,7 @@ const Net = {
         setTimeout(() => { if (!room.left) open(); }, Math.min(3000, 250 * 2 ** tries++));
       };
       const open = () => {
-        const ws = room.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'); heard = Date.now();
+        const ws = room.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + window.ZR_WS); heard = Date.now();
         ws.onopen = () => ws.send(JSON.stringify({ join: code, key, p: this.mine }));
         ws.onclose = () => down(ws);
         ws.onmessage = e => {

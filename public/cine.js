@@ -45,10 +45,10 @@ const cap = (t, s, tag) => { E('cT').textContent = t; E('cS').textContent = s; E
 const nm = i => S.f[i].name;
 
 function start(done) {
-  const K = V.kit, k = S.clip, top = [...S.f].sort((a, b) => a.pl - b.pl).slice(0, 3), w = top[0]; if (!w) return done();
+  const K = V.kit, k = S.clip, eq = S.md > 1, top = eq ? S.f.filter(f => f.pl === 1).sort((a, b) => (a.dn ? 1 : 0) - (b.dn ? 1 : 0) || b.ki - a.ki) : [...S.f].sort((a, b) => a.pl - b.pl).slice(0, 3), w = top[0]; if (!w) return done(); w.dn = 0;
   for (const f of S.f) { f.dash = null; f.buf = 0; f.bfx = ''; f.burn = null; f.stun = 0; f.slow = 0; f.step = null; } P.length = 0; V.nums.length = 0;
   C = { ph: 'wait', t: 0, w, top, done, clip: k && k.f?.[0]?.length >= 9 && S.f[k.v] ? k : null, home: [w.x, w.z], zs: [], rate: 1, cut: '', pod: null };
-  const old = K.fm[w.i], hi = K.model(DEF[w.ch], 1.04, false); K.gone(old); K.fm[w.i] = hi; K.scene.add(hi.root); hi.ra = w.a; // vencedor em alta definição para o close
+  const old = K.fm[w.i], hi = K.model(DEF[w.ch], 1.04, false, w.sk); K.gone(old); K.fm[w.i] = hi; K.scene.add(hi.root); hi.ra = w.a; // vencedor em alta definição para o close
   document.body.classList.add('cine'); E('cine').hidden = false; cap('Fim de jogo', ''); V.ci = api;
 }
 function stop() { if (!C) return; const K = V.kit; for (const m of C.zs) K.gone(m); for (const f of S.f) f.rp = 0; if (C.pod) { for (const m of C.pod.ms) K.gone(m); K.menu.remove(C.pod.g); C.pod.g.geometry.dispose(); C.pod.g.material.dispose(); } C = null; V.ci = null; document.body.classList.remove('cine', 'podium'); E('cine').hidden = true; }
@@ -57,7 +57,7 @@ function go(ph) { const K = V.kit;
   if (ph === 'replay') { const k = C.clip; C.u = k.t[0] / 100; C.si = 0; C.dead = false; for (const z of k.z) { const m = K.model(Art.HORDE[z[0]], [1, .95, 1.25, 1][z[0]]); K.scene.add(m.root); C.zs.push(m); }
     cap(k.b >= 0 ? `${nm(k.b)} eliminou ${nm(k.v)}` : k.b === -1 ? `${nm(k.v)} sumiu no gás` : `${nm(k.v)} virou lanche da horda`, 'O golpe que decidiu a partida', true); S.f[k.v].rp = 1; }
   else { for (const m of C.zs) K.gone(m); C.zs = []; for (const f of S.f) f.rp = 0; P.length = 0; const w = C.w; [w.x, w.z] = C.home; w.shot = -9999; w.dash = null; w.buf = 0; }
-  if (ph === 'party') { cap(`${C.w.name} venceu!`, CH[C.w.ch].name, false); Snd.play(C.w.i === S.me ? 'win' : 'kill'); }
+  if (ph === 'party') { cap(S.md > 1 ? C.top.map(f => f.name).join(' e ').replace(/ e (?=.* e )/, ', ') + ' venceram!' : `${C.w.name} venceu!`, CH[C.w.ch].name, false); Snd.play(C.w.i === S.me ? 'win' : 'kill'); }
   if (ph === 'podium') { E('cine').hidden = true; document.body.classList.remove('cine'); document.body.classList.add('podium'); podium(); C.done(); }
 }
 const skip = () => { if (C && C.ph !== 'podium') go('podium'); };
@@ -99,17 +99,17 @@ function post(dt) { // câmera
 }
 
 // ---------- Pódio ----------
-const SPOT = [[0, .58 + .85, .1], [-2.65, .8, 1.9], [2.65, .5, 1.9]];
-function podium() { const K = V.kit, { box, cyl } = Art.kit, P3 = Art.P3, g = [];
-  g.push(P3(cyl(1.3, 1.4, .85, 24), ['r#4e525c', 'r#9a9fa9'], [0, 1.0, .1]), P3(cyl(1.38, 1.38, .1, 24), 'm#c9a23a', [0, 1.36, .1])); for (const i of [1, 2]) { const [x, y, z] = SPOT[i]; g.push(P3(cyl(1.15, 1.25, y, 22), ['r#4e525c', 'r#8b909a'], [x, y / 2, z]), P3(cyl(1.22, 1.22, .09, 22), i === 1 ? 'm#aab4c0' : 'm#a8683a', [x, y - .07, z])); }
+const SP1 = [[0, .58 + .85, .1], [-2.65, .8, 1.9], [2.65, .5, 1.9]], SP2 = [[-1.75, .9, .8], [1.75, .9, .8]], SP3 = [[0, 1.43, .1], [-2.65, .9, 1.7], [2.65, .9, 1.7]]; let SPOT = SP1; // em equipe, o pódio é do time vencedor
+function podium() { SPOT = S.md === 1 ? SP1 : S.md === 2 ? SP2 : SP3; const K = V.kit, { box, cyl } = Art.kit, P3 = Art.P3, g = [];
+  if (S.md !== 2) g.push(P3(cyl(1.3, 1.4, .85, 24), ['r#4e525c', 'r#9a9fa9'], [0, 1.0, .1]), P3(cyl(1.38, 1.38, .1, 24), 'm#c9a23a', [0, 1.36, .1])); for (const i of S.md === 2 ? [0, 1] : [1, 2]) { const [x, y, z] = SPOT[i]; g.push(P3(cyl(1.15, 1.25, y, 22), ['r#4e525c', 'r#8b909a'], [x, y / 2, z]), P3(cyl(1.22, 1.22, .09, 22), S.md > 1 ? 'm#c9a23a' : i === 1 ? 'm#aab4c0' : 'm#a8683a', [x, y - .07, z])); }
   const q = X.mergeGeometries(g.flat(9)); Art.shade(q, .14, .8); const G = new X.Mesh(q, K.surf()); G.castShadow = G.receiveShadow = true; K.menu.add(G);
-  C.pod = { g: G, ms: C.top.map((f, i) => { const m = K.model(DEF[f.ch], 1, false); K.menu.add(m.root); K.pose(m, .01, 0); return m; }), pt: [] }; }
+  C.pod = { g: G, ms: C.top.map((f, i) => { const m = K.model(DEF[f.ch], 1, false, f.sk); K.menu.add(m.root); K.pose(m, .01, 0); return m; }), pt: [] }; }
 function draw(dt) { // devolve true quando o pódio cuida do quadro
   if (C?.ph !== 'podium') return false; C.t += dt; const K = V.kit, W = innerWidth, H = innerHeight, asp = W / H, cam = K.mcam, pn = Math.min(H * .6, E('end').hidden ? 0 : E('end').offsetHeight), use = 1 - pn / H, hi = SPOT[0][1] + Math.max(...C.top.map((f, i) => DEF[f.ch].top - (i ? .75 : 0))) + .5;
-  C.pod.ms.forEach((m, i) => { const [x, y, z] = SPOT[i]; put(m, (i ? i === 1 ? CLAP : WAVE : PARTY[C.top[i].ch])(C.t + i, dt, (c, n, h, s) => { if (s && C.t < 7) Snd.play(s, .35); }), dt); seat(m, x, y, z, i ? (i === 1 ? .22 : -.22) : 0); });
+  C.pod.ms.forEach((m, i) => { const [x, y, z] = SPOT[i]; put(m, (S.md > 1 ? PARTY[C.top[i].ch] : i ? i === 1 ? CLAP : WAVE : PARTY[C.top[i].ch])(C.t + i, dt, (c, n, h, s) => { if (s && C.t < 7) Snd.play(s, .35); }), dt); seat(m, x, y, z, x < 0 ? .22 : x > 0 ? -.22 : 0); });
   const tn = Math.tan(17 * PI / 180), d = Math.max(4.15 / (tn * asp) + 1.9, hi / 2 / (tn * use) + .6) * lerp(1.25, 1, ease(C.t / 1.4)); cam.aspect = asp; cam.fov = 34; cam.position.set(0, hi * .5 + d * .1, d); cam.lookAt(0, hi * .47, 0); cam.setViewOffset(W, H, 0, pn / 2, W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   K.menuDraw(d); const v = new X.Vector3(); C.pod.pt = SPOT.map(([x, y, z], i) => { v.set(x, i ? y * .45 : 1, z + 1.3).project(cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H, H / (d * tn * 2)]; }); return true;
 }
-const api = { pre, body, post, draw, skip, stop, get labels() { return C?.pod?.pt; }, get rate() { return C ? C.rate : 1; }, get ph() { return C?.ph; }, get state() { return C; }, go };
+const api = { pre, body, post, draw, skip, stop, get labels() { return S.md > 1 ? [] : C?.pod?.pt; }, get rate() { return C ? C.rate : 1; }, get ph() { return C?.ph; }, get state() { return C; }, go };
 return { start, stop, skip, PARTY, put, seat, CLAP, WAVE, api };
 })();

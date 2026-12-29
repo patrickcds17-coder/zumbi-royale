@@ -12,16 +12,16 @@ const nT = (() => { const n = 256, D = new Uint8Array(n * n * 4), R = rng(9), ta
   const t = new X.DataTexture(D, n, n); t.wrapS = t.wrapT = X.RepeatWrapping; t.magFilter = X.LinearFilter; t.minFilter = X.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; })();
 const U = { nT: { value: nT }, uT: { value: 0 }, uD: { value: 1 } };
 const BUMP = `vec3 bmp(vec3 N, float h, float k){ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, N), b = cross(N, sx); float dt = dot(sx, a); vec3 g = sign(dt) * (dFdx(h) * a + dFdy(h) * b); return normalize(abs(dt) * N - k * g); }`;
-function surf(o = {}) {
+function surf(o = {}, char = 0, sk = 0) { // char: sombra em degraus, como nas ilustrações; sk: visual escolhido
   const m = new X.MeshStandardMaterial({ vertexColors: true, roughness: .8, metalness: 0, ...o });
-  m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, U, { uC: { value: char }, uK: { value: sk } });
     s.vertexShader = 'attribute vec2 mt; varying vec2 vMt; varying vec3 vO, vON; uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vMt = mt; vO = position; vON = normal;
       #ifdef USE_INSTANCING
         vO = (instanceMatrix * vec4(position, 1.)).xyz;
       #endif
       if (mt.x > 9.5 && mt.x < 10.5) { float q = position.y * position.y * .05; transformed.x += sin(uT * 1.5 + vO.x * .9 + vO.z * .6) * q; transformed.z += cos(uT * 1.2 + vO.z * .8) * q * .7; }`);
-    s.fragmentShader = 'varying vec2 vMt; varying vec3 vO, vON; uniform sampler2D nT; uniform float uD; float mH, mR, mM, mG;\n' + s.fragmentShader.replace('void main() {', BUMP + '\nvoid main() {').replace('#include <color_fragment>', `#include <color_fragment>
+    s.fragmentShader = 'varying vec2 vMt; varying vec3 vO, vON; uniform sampler2D nT; uniform float uD, uC, uK; float mH, mR, mM, mG;\n' + s.fragmentShader.replace('void main() {', BUMP + '\nvoid main() {').replace('#include <color_fragment>', `#include <color_fragment>
       vec3 bw = pow(abs(normalize(vON)), vec3(4.)); bw /= bw.x + bw.y + bw.z;
       #define TR(k) (texture2D(nT, vO.zy * k) * bw.x + texture2D(nT, vO.xz * k) * bw.y + texture2D(nT, vO.xy * k) * bw.z)
       vec4 A = TR(.33), B = TR(1.25); vec3 c = diffuseColor.rgb; float id = floor(vMt.x + .5); mH = 0.; mR = .85; mM = 0.; mG = 0.;
@@ -37,18 +37,23 @@ function surf(o = {}) {
       else if (id < 9.5) { mR = .15; }
       else if (id < 10.5) { c *= .6 + .8 * A.r; mR = .9; }
       else { c *= .9 + .2 * A.r; mH = B.g * .12 + A.r * .2; mR = .52; }
+      if (uK > .5) { float l = dot(c, vec3(.3, .6, .1)); bool cloth = id < .5 || (id > 3.5 && id < 5.5) || (id > 6.5 && id < 7.5) || id > 10.5, metal = id > 2.5 && id < 3.5;
+        if (uK < 1.5) { if (cloth) c = mix(c, l * vec3(.35, .95, 1.9) * 1.25, .85); else if (metal) c = mix(c, l * vec3(.75, 1.05, 1.35), .7); else if (id > .5 && id < 2.5) c = mix(c, l * vec3(.72, 1.02, 1.3), .5); }
+        else if (uK < 2.5) { if (metal) { c = mix(c, (l + .1) * vec3(2.5, 1.5, .3), .92); mR = .3; mM = .35; } else if (cloth) c = mix(c, l * vec3(.62, .42, .3) + vec3(.03, .018, .0), .85); else if (id > 1.5 && id < 2.5) c = mix(c, l * vec3(1.35, 1., .5), .45); }
+        else { c = mix(c, l * vec3(.95, .6, 1.9) * 1.1, id > 5.5 && id < 6.5 ? .2 : .72); mG = max(mG, .16); } }
       c *= mix(.26, 1., vMt.y); diffuseColor.rgb = c;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mM;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (uD > .5) normal = bmp(normal, mH, .022);\nif (vMt.x > 9.5 && vMt.x < 10.5) normal = normalize((viewMatrix * vec4(normalize(vON).x * .5, .85, .4, 0.)).xyz);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mG * 1.5;')
       .replace('#include <opaque_fragment>', `float rm = pow(1. - max(dot(normalize(vViewPosition), normal), 0.), 3.); outgoingLight += (vec3(.3, .42, .62) * .3 + diffuseColor.rgb * .7) * rm * clamp(normal.y + .35, 0., 1.) * vMt.y * (1. - mG) * (vMt.x > 9.5 && vMt.x < 10.5 ? 0. : 1.);
+ if (uC > .5 && mG < .9) { float A = dot(diffuseColor.rgb, vec3(.3, .59, .11)) + .015, I = dot(outgoingLight, vec3(.3, .59, .11)) / A, q = .34 + .42 * smoothstep(.62, .74, I) + .5 * smoothstep(1.25, 1.4, I); outgoingLight *= mix(1., q / max(I, .05), .66 * smoothstep(3., 1.8, I)); }
 #include <opaque_fragment>`); }; m.customProgramCacheKey = () => 'surf'; return m; }
 const outline = (w, c = '#0c0a0e') => { const m = new X.MeshBasicMaterial({ color: c, side: X.BackSide }); m.onBeforeCompile = s => { s.vertexShader = 'attribute float ink;\n' + s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normal * ${w.toFixed(3)} * ink;`); }; m.customProgramCacheKey = () => 'ol' + w; return m; };
 const OL = outline(.016);
 
 // ---------- Boneco articulado ----------
-function model(d, scale = 1, lo = true) {
-  const g = Art.build(d, lo), J = g.userData.J, mat = surf(), root = new X.Group(), B = J.p.map(() => new X.Bone());
+function model(d, scale = 1, lo = true, look = 0) {
+  const g = Art.build(d, lo), J = g.userData.J, mat = surf({}, 1, look), root = new X.Group(), B = J.p.map(() => new X.Bone());
   B.forEach((b, i) => { const p = J.p[i], q = J.par[i] < 0 ? [0, 0, 0] : J.p[J.par[i]]; b.position.set(p[0] - q[0], p[1] - q[1], p[2] - q[2]); (J.par[i] < 0 ? root : B[J.par[i]]).add(b); }); root.updateMatrixWorld(true);
   const sk = new X.Skeleton(B), a = new X.SkinnedMesh(g, mat), o = new X.SkinnedMesh(g, OL), I = new X.Matrix4(); a.castShadow = true; for (const m of [a, o]) { m.frustumCulled = false; root.add(m); m.bind(sk, I); }
   root.scale.setScalar(scale); return { d, root, mat, sk, mesh: a, ink: o, ph: rnd(9), sp: 0, flash: 0, s: scale, B, hip: B[0], ch: B[1], hd: B[2], aL: B[3], eL: B[4], wL: B[5], aR: B[6], eR: B[7], wR: B[8], lL: B[9], kL: B[10], lR: B[11], kR: B[12], ex: B[13], ex2: B[14], hy: d.hip[1] };

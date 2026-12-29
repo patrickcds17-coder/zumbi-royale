@@ -32,7 +32,7 @@ function aura(m, f, dt, T0) {
 
 // ---------- Luz ----------
 function light(sc) { const h = new X.HemisphereLight('#b9c8e6', '#5a4c40', 2), d = new X.DirectionalLight('#ffe6c4', 3.8); sc.add(h, d, d.target); return d; }
-const sun = light(scene); sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536); Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 70 }); sun.shadow.bias = -.002; sun.shadow.normalBias = .04;
+scene.userData.L = null; const sun = light(scene), hemi = scene.children[0]; sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536); Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 70 }); sun.shadow.bias = -.002; sun.shadow.normalBias = .04;
 const msun = light(menu); msun.position.set(4, 7, 8); msun.castShadow = true; msun.shadow.mapSize.set(1024, 1024); Object.assign(msun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5 }); msun.shadow.normalBias = .03;
 
 // ---------- Mapa ----------
@@ -45,23 +45,24 @@ let mist = [];
 function buildWorld() {
   if (world) { scene.remove(world); world.traverse(o => { if (o.userData.own) { o.geometry.dispose(); if (o.userData.map) { o.userData.map.dispose(); } } if (o.isInstancedMesh) o.dispose(); }); }
   world = new X.Group(); scene.add(world); const R = rng(M.seed + 7), at = (i, j) => (j >> 3) * 4 + (i >> 3), chunk = Array.from({ length: 16 }, () => ({ w: [], b: [], t: [] }));
-  const { out, lamps } = W3.walls(M, M.seed), gr = W3.paint(M, M.seed, lamps);
-  for (const [l, i, j] of out) chunk[at(i, j)].w.push(l); for (const [l, i, j] of W3.litter(M, R, gr.path)) chunk[at(i, j)].w.push(l);
+  const TH = MAPS[M.map], K3 = M.map ? Themes : W3; scene.background.set(TH.fog); scene.fog.color.set(TH.fog); omat.color.set(TH.gnd); hemi.color.set(TH.sky); sun.color.set(TH.sun); W3.swampM.uniforms.uW.value = M.map;
+  const { out, lamps } = K3.walls(M, M.seed), gr = K3.paint(M, M.seed, lamps);
+  for (const [l, i, j] of out) chunk[at(i, j)].w.push(l); for (const [l, i, j] of K3.litter(M, R, gr.path)) chunk[at(i, j)].w.push(l);
   const tx = new X.CanvasTexture(gr.c); tx.colorSpace = X.SRGBColorSpace; tx.anisotropy = 8; gmat.map = tx; gmat.needsUpdate = true; const gm = new X.Mesh(new X.PlaneGeometry(N * T, N * T).rotateX(-Math.PI / 2), gmat); gm.receiveShadow = true; gm.userData = { own: 1, map: tx }; world.add(gm);
   const og = new X.PlaneGeometry(260, 260).rotateX(-Math.PI / 2), om = new X.Mesh(og, omat); om.position.y = -.05; om.receiveShadow = true; om.userData.own = 1; world.add(om);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const v = M.g[j * N + i], x = c2w(i), z = c2w(j); if (v === BUSH) chunk[at(i, j)].b.push([x, z, 1]); if (v === FLOOR) for (let k = 0; k < 5; k++) { const a = x + R() * 2 - 1, b = z + R() * 2 - 1; if (gr.path(a, b) < .45) chunk[at(i, j)].t.push([a, b]); } }
   // cerca e entorno em quatro lados: só o visível é desenhado
-  const far = [[], [], [], []]; for (const g of W3.border(rng(5)).flat(9)) { g.computeBoundingBox(); const c = g.boundingBox.getCenter(new X.Vector3()); far[Math.abs(c.x) > Math.abs(c.z) ? (c.x > 0 ? 0 : 1) : c.z > 0 ? 2 : 3].push(g); }
+  const far = [[], [], [], []]; for (const g of K3.border(rng(5), M.map).flat(9)) { g.computeBoundingBox(); const c = g.boundingBox.getCenter(new X.Vector3()); far[Math.abs(c.x) > Math.abs(c.z) ? (c.x > 0 ? 0 : 1) : c.z > 0 ? 2 : 3].push(g); }
   Art.setQ(1); const put = (l, sh) => { const g = X.mergeGeometries(l.flat(9)); W3S(g, .16, .75); const m = new X.Mesh(g, wmat); m.castShadow = sh; m.receiveShadow = true; m.userData.own = 1; world.add(m); };
   for (const c of chunk) if (c.w.length) put(c.w, true); for (const f of far) if (f.length) put(f, false);
   if (!bushMat) bushMat = surf({ transparent: true, side: X.DoubleSide }); const q = new X.Object3D();
   const inst = (g, mat, l, f, sh) => { if (!l.length) return; const m = new X.InstancedMesh(g, mat, l.length); l.forEach((b, i) => { q.position.set(b[0], 0, b[1]); q.rotation.y = R() * TAU; f(q); q.updateMatrix(); m.setMatrixAt(i, q.matrix); }); m.castShadow = sh; m.receiveShadow = true; m.computeBoundingSphere(); world.add(m); return m; };
-  for (const c of chunk) { inst(W3.bushG, bushMat, c.b, o => o.scale.set(1.05, .95 + R() * .25, 1.05), false); const t = inst(W3.tuftG, tuftMat, c.t, o => o.scale.setScalar(.7 + R() * .9), false); if (t) t.userData.tuft = 1; }
+  for (const c of chunk) { M.map ? inst(Themes.BUSHES[M.map], bushMat, c.b, o => { if (M.map < 3) o.rotation.y = 0; o.scale.set(1, 1, 1); }, false) : inst(W3.bushG, bushMat, c.b, o => o.scale.set(1.05, .95 + R() * .25, 1.05), false); const t = inst(W3.tuftG, tuftMat, c.t, o => o.scale.setScalar(.7 + R() * .9), false); if (t) t.userData.tuft = 1; }
   const sg = W3.swampG(M); if (sg) { const m = new X.Mesh(sg, W3.swampM); m.userData.own = 1; m.renderOrder = 1; world.add(m); }
   for (const [x, z, s, l] of lamps) if (l) { const g = new X.Sprite(glowM); g.position.set(x, 2.4, z); g.scale.setScalar(2.6); world.add(g); }
   mist = Array.from({ length: V.low ? 0 : 12 }, () => { const m = new X.Mesh(mistG, mistM); m.position.set(rnd(-30, 30), rnd(.5, 1.1), rnd(-30, 30)); m.rotation.y = rnd(TAU); m.scale.setScalar(rnd(9, 16)); m.renderOrder = 3; m.userData.v = rnd(.2, .6); world.add(m); return m; });
   crates = M.crates.map(([cx, cz]) => { const g = new X.Group(), m = new X.Mesh(coffinG, surf()); m.castShadow = m.receiveShadow = true; g.add(m, new X.Mesh(coffinG, OL)); g.position.set(cx, 0, cz); g.rotation.y = R() * .8 - .4; g.userData.m = m; world.add(g); return g; });
-  miniMap.width = miniMap.height = N * 4; const mm = miniMap.getContext('2d'); mm.drawImage(gr.c, 0, 0, N * 4, N * 4); mm.fillStyle = 'rgba(170,190,120,.25)'; mm.fillRect(0, 0, N * 4, N * 4); for (let i = 0; i < N * N; i++) if (M.g[i]) { mm.fillStyle = ['', '#23252c', '#3f5a24', '#9ad63a'][M.g[i]]; mm.fillRect(i % N * 4, (i / N | 0) * 4, 4, 4); }
+  miniMap.width = miniMap.height = N * 4; const mm = miniMap.getContext('2d'); mm.drawImage(gr.c, 0, 0, N * 4, N * 4); mm.fillStyle = M.map ? 'rgba(20,24,28,.12)' : 'rgba(170,190,120,.25)'; mm.fillRect(0, 0, N * 4, N * 4); for (let i = 0; i < N * N; i++) if (M.g[i]) { mm.fillStyle = TH.mini[M.g[i]]; mm.fillRect(i % N * 4, (i / N | 0) * 4, 4, 4); }
 }
 const W3S = Art.shade, tuftMat = surf({ side: X.DoubleSide }), glowM = new X.SpriteMaterial({ map: World.glow, blending: X.AdditiveBlending, depthWrite: false, toneMapped: false }), mistG = new X.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mistM = new X.MeshBasicMaterial({ map: World.puff, color: '#a9b8c4', transparent: true, opacity: .32, depthWrite: false });
 
@@ -98,7 +99,7 @@ function projMesh(p) { const m = pool.pop() || (() => { const g = new X.Group();
 
 // ---------- Mira ----------
 const aim = new X.Group(), aimBar = flat(new X.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, .5), '#fff', .4), aimC = flat(ringG, '#fff', .8), aimD = flat(discG, '#fff', .25); let fan = null, fanKey = ''; aim.add(aimBar, aimC, aimD); scene.add(aim);
-const meRing = flat(ringG, '#5cff7a', .9); meRing.position.y = .08; scene.add(meRing);
+const meRing = flat(ringG, '#5cff7a', .9); meRing.position.y = .08; scene.add(meRing); const palRings = [0, 1].map(() => { const m = flat(ringG, '#3fa9f5', .9); m.position.y = .08; m.visible = false; scene.add(m); return m; });
 function showAim(f, A) {
   aim.visible = !!A; if (!A) return; const c = CH[f.ch], w = A.sup ? c.sp : c.atk, cc = A.sup ? '#ffd84a' : '#ffffff';
   aim.position.set(f.x, .14, f.z); aim.rotation.y = A.a; aimBar.visible = aimC.visible = aimD.visible = false; if (fan) fan.visible = false;
@@ -114,14 +115,15 @@ V.fx = V.fz = 0;
 FX = {
   toast: t => V.toast(t),
   newMatch() { Cine.stop(); for (const m of fm) gone(m); fm.length = 0; for (const m of zm.values()) gone(m); zm.clear(); for (const m of dying) gone(m); dying.length = 0; for (const m of picks.values()) scene.remove(m); picks.clear(); for (const m of puds.values()) scene.remove(m); puds.clear(); nums.length = 0;
-    buildWorld(); S.f.forEach(f => { const m = model(DEF[f.ch], 1.04); fm.push(m); scene.add(m.root); }); V.fx = S.f[Math.max(0, S.me)].x; V.fz = S.f[Math.max(0, S.me)].z; V.snap = true; },
+    buildWorld(); S.f.forEach(f => { const m = model(DEF[f.ch], 1.04, true, f.sk); fm.push(m); scene.add(m.root); }); V.fx = S.f[Math.max(0, S.me)].x; V.fz = S.f[Math.max(0, S.me)].z; V.snap = true; },
   fire(f, sup) { if (near(f.x, f.z)) { if (sup || !CH[f.ch].atk.arc) Snd.play(sup ? 'super' : CH[f.ch].atk.vis, f.i === S.me ? 1 : .35); if (!CH[f.ch].atk.lob && !CH[f.ch].atk.arc) burst(f.x + Math.sin(f.face) * 1.1, 1.2, f.z + Math.cos(f.face) * 1.1, 4, ['#fff', '#ffe27a'], 2.5, .16, 2); } },
   hit(k, id, d, by) {
     let o = k === 0 ? S.f[id] : k === 1 ? S.z.get(id) : null; if (k === 2) { const c = M.crates[id]; o = { x: c[0], z: c[1] }; if (crates[id]) crates[id].userData.hit = 1; } if (!o) return;
     const m = k === 0 ? fm[id] : zm.get(id); if (m) m.flash = 1; if (!near(o.x, o.z)) return;
     if (k < 2) burst(o.x, 1.3, o.z, 5, CH[S.f[id]?.ch]?.kind === 'Sobrevivente' && !k ? '#ff5a5a' : '#a6ff3d', 3.5, .15, 4);
-    if (by === S.me || (k === 0 && id === S.me)) { nums.push({ x: o.x + rnd(-.5, .5), z: o.z, y: 2.6, d, l: 1, me: k === 0 && id === S.me }); Snd.play(k === 0 && id === S.me ? 'ouch' : 'hit', .6); if (k === 0 && id === S.me) shake = Math.min(1, shake + .3); } },
-  kill(id, by) { V.feed(id, by); if (by === S.me) Snd.play('kill', 1); },
+    if (by === S.me || (k === 0 && id === S.me)) { nums.push({ x: o.x + rnd(-.5, .5), z: o.z, y: 2.6, d, l: 1, me: k === 0 && id === S.me }); Snd.play(k === 0 && id === S.me ? 'ouch' : 'hit', .6); if (k === 0 && id === S.me) { shake = Math.min(1, shake + .3); V.buzz?.(by === -1 ? 60 : 35); } } },
+  back(f, x, z) { f.x = x; f.z = z; const m = fm[f.i]; if (m) { m.lx = x; m.lz = z; } ring(x, z, 2.6, '#8fd8ff'); burst(x, .4, z, 24, ['#8fd8ff', '#fff'], 4, .24, 8); if (f.i === S.me) { V.snap = true; Snd.play('heal'); V.buzz?.([40, 60, 40]); } },
+  kill(id, by) { V.feed(id, by); if (id === S.me) V.buzz?.([120, 60, 180]); if (by === S.me) Snd.play('kill', 1); },
   death(f) { const m = fm[f.i]; burst(f.x, 1.2, f.z, 26, [CH[f.ch].color, '#fff', '#ffd84a'], 7, .3, 8); ring(f.x, f.z, 2.6, CH[f.ch].color); if (near(f.x, f.z)) Snd.play('die', .8); },
   zdeath(z) { const m = zm.get(z.id); if (m) { zm.delete(z.id); m.die = 1; dying.push(m); } if (near(z.x, z.z)) { burst(z.x, 1, z.z, z.ty === 2 ? 40 : 12, ['#8fd65a', '#7a6a8c', '#c22f4f'], 5, .24, 6); Snd.play('splat', .5); } },
   crate(i) { const [x, z] = M.crates[i]; if (crates[i]) crates[i].visible = false; if (near(x, z)) { burst(x, .8, z, 20, ['#a8643a', '#d98a4b', '#ffe08a'], 6, .26, 7); Snd.play('crate', .8); } },
@@ -148,7 +150,7 @@ V.draw = (dt, foc, aimS) => {
   const asp = W0 / H0; gas.visible = !ci || ci.ph !== 'party'; cam.aspect = asp; cam.fov = asp < 1 ? 50 : 38; cam.updateProjectionMatrix(); shake = Math.max(0, shake - dt * 2.5); const s = shake * .35, D = asp < 1 ? 1.12 : 1;
   cam.position.set(V.fx + rnd(-s, s), 19 * D + rnd(-s, s), V.fz + 14.8 * D); cam.lookAt(V.fx + rnd(-s, s) * .5, 0, V.fz - .8); sun.position.set(V.fx - 12, 26, V.fz + 14); sun.target.position.set(V.fx, 0, V.fz);
   S.f.forEach((f, i) => {
-    const m = fm[i]; if (!m) return; const hid = i !== S.me && !(viewer ? canSee(viewer, f) : true); m.root.visible = ci && ci.ph !== 'wait' ? (ci.ph === 'replay' ? f.rp > 0 : f.pl === 1) : live(f) && !hid; f.vis = m.root.visible; if (!ci && far(f)) m.root.visible = false; if (!m.root.visible) return;
+    const m = fm[i]; if (!m) return; const hid = i !== S.me && !(viewer ? canSee(viewer, f) : true); m.root.visible = ci && ci.ph !== 'wait' ? (ci.ph === 'replay' ? f.rp > 0 : f.pl === 1 && !f.dn) : live(f) && !hid; f.vis = m.root.visible; if (!ci && far(f)) m.root.visible = false; if (!m.root.visible) return;
     const sp = hyp(f.x - (m.lx ?? f.x), f.z - (m.lz ?? f.z)) / Math.max(dt, .004); m.lx = f.x; m.lz = f.z; const ago = now() - (f.shot || -9999), k = clamp(1 - (ago - 180) / 160, 0, 1);
     const a = ago < 340 ? f.face : f.a; m.ra = (m.ra ?? a) + angDiff(m.ra ?? a, a) * Math.min(1, dt * 18); pose(m, dt, S.t < 0 ? 0 : Math.min(sp, 8), { shot: k, u: clamp(ago / 340, 0, 1), sup: f.sup1, cmb: f.cmb, spin: active(f, 'spin') });
     const jt = f.dash ? 1 - f.dash.t / f.dash.T : 0, low = CH[f.ch].sp.low; m.root.position.set(f.x, f.dash && !low ? Math.sin(jt * Math.PI) * 2.4 : 0, f.z); m.root.rotation.y = m.ra + (active(f, 'spin') ? T0 * 22 : 0) + (f.stun > S.t ? Math.sin(T0 * 30) * .2 : 0);
@@ -172,6 +174,7 @@ V.draw = (dt, foc, aimS) => {
   for (let i = cuts.length - 1; i >= 0; i--) { const c = cuts[i]; c.l -= dt * 5; c.m.position.set(c.f.x, 1, c.f.z); c.m.rotation.y = c.a + c.dir * (c.l - .5) * .7; c.m.material.opacity = Math.max(0, c.l) * .6; c.n.material.opacity = Math.max(0, c.l); if (c.l <= 0) { scene.remove(c.m); for (const q of [c.m, c.n]) { q.geometry.dispose(); q.material.dispose(); } cuts.splice(i, 1); } }
   gas.material.uniforms.R.value = zoneR(S.t); gas.material.uniforms.t.value = T0;
   if (bushMat) { const o = viewer && inBush(viewer.x, viewer.z) ? .62 : 1; bushMat.opacity = lerp(bushMat.opacity, o, Math.min(1, dt * 8)); }
+  { const L = S.md > 1 && S.me >= 0 && !ci ? S.f.filter(f => f.i !== S.me && !f.pl && mate(f.i, S.me)) : []; palRings.forEach((m, i) => { m.visible = !!L[i]; if (L[i]) m.position.set(L[i].x, .08, L[i].z); }); }
   meRing.visible = !!viewer; if (viewer) { meRing.position.set(viewer.x, .08, viewer.z); meRing.scale.setScalar(1.05); showAim(viewer, aimS); } else showAim(null, null);
   U.uT.value = T0; for (const m of mist) { m.position.x += dt * m.userData.v; if (m.position.x > 34) m.position.x = -34; } if (V.ci && V.ci.ph !== 'podium') V.ci.post(rd); R3.render(scene, cam);
 };
@@ -190,11 +193,12 @@ const stage = new X.Group(); menu.add(stage); let mm = null, mid = -1, lampM = n
   const moon = new X.Mesh(new X.CircleGeometry(3.6, 48), new X.MeshBasicMaterial({ color: '#e6e0c4', fog: false, toneMapped: false })); moon.position.set(-3.4, 9, -30); stage.add(moon); const halo = new X.Sprite(new X.SpriteMaterial({ map: World.glow, color: '#9fb0c0', opacity: .5, transparent: true, blending: X.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false })); halo.position.set(-3.4, 9, -29); halo.scale.setScalar(20); stage.add(halo);
   const w1 = new X.PointLight('#ff9a3c', 26, 9, 1.8), w2 = new X.PointLight('#ff9a3c', 18, 8, 1.8), rim = new X.DirectionalLight('#86a8d8', 2.4); w1.position.set(3, 2.4, .2); w2.position.set(-3, 1.4, 1); rim.position.set(-4, 5, -7); stage.add(w1, w2, rim); lampM = [w1, w2];
   for (let i = 0; i < 7; i++) { const f = new X.Mesh(new X.PlaneGeometry(1, 1), mistM); f.position.set(R() * 16 - 8, .7, -2 - i * 1.3); f.scale.set(12, 3.2, 1); f.renderOrder = 3; stage.add(f); } }
-V.drawMenu = (dt, ch) => {
-  if (ch !== mid) { if (mm) gone(mm); mm = model(DEF[ch], 1, false); mm.pop = 0; mid = ch; menu.add(mm.root); }
+V.drawMenu = (dt, ch, sk = 0) => {
+  if (mm && mid === ch && mm.sk0 !== sk) mid = -1;
+  if (ch !== mid) { if (mm) gone(mm); mm = model(DEF[ch], 1, false, sk); mm.sk0 = sk; mm.pop = 0; mid = ch; menu.add(mm.root); }
   mm.root.visible = true; menu.fog.near = 12; menu.fog.far = 34; mm.pop = Math.min(1, mm.pop + dt * 4); const T0 = now() / 1000, cy = (mm.show = (mm.show ?? 1.6) + dt) % 3.4; if (cy < .1 && !mm.hit) { mm.hit = 1; mm.cmb = (mm.cmb || 0) + 1; } if (cy > 1) mm.hit = 0; pose(mm, dt, cy > 2 ? 3.6 : 0, { u: clamp(cy / .5, 0, 1), shot: clamp(1 - (cy - .25) / .25, 0, 1), cmb: mm.cmb || 0 }); mm.root.position.y = .58 + Math.sin(mm.pop * Math.PI) * .5; mm.root.rotation.y = Math.sin(T0 * .7) * .5 + .1; 
   const asp = W0 / H0; mcam.aspect = asp; mcam.fov = 34; const tp = mm.d.top; camT = lerp(camT || tp, tp, Math.min(1, dt * 5)); mcam.position.set(0, 1.5 + camT * .35, (asp < .8 ? 2.3 : 1) * (6 + camT * 1.2)); mcam.lookAt(0, .6 + camT * .46, 0);
-  const lb = asp < .8 ? -W0 * .2 : 0; mcam.setViewOffset(W0, H0, lb, asp < .8 ? H0 * .265 : H0 * .06, W0, H0); mcam.updateProjectionMatrix(); U.uT.value = T0; lampM[0].intensity = 26 + Math.sin(T0 * 11) * 2 + Math.sin(T0 * 27) * 1.5; lampM[1].intensity = 18 + Math.sin(T0 * 13 + 2) * 2; R3.render(menu, mcam);
+  const lb = 0; mcam.setViewOffset(W0, H0, lb, asp < .8 ? H0 * .265 : H0 * .06, W0, H0); mcam.updateProjectionMatrix(); U.uT.value = T0; lampM[0].intensity = 26 + Math.sin(T0 * 11) * 2 + Math.sin(T0 * 27) * 1.5; lampM[1].intensity = 18 + Math.sin(T0 * 13 + 2) * 2; R3.render(menu, mcam);
 };
 V.portraits = () => { // retratos dos 6 personagens para os botões
   const c = 160, sc = new X.Scene(), pc = new X.PerspectiveCamera(30, 1, .1, 30), l = light(sc); l.position.set(3, 5, 6); pc.position.set(.9, 2.2, 4.1); pc.lookAt(0, 1.62, 0);

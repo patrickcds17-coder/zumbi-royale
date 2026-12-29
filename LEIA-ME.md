@@ -2,6 +2,13 @@
 
 Battle royale 3D de zumbis para jogar no navegador, sozinho com bots ou com amigos em salas.
 
+## O que tem
+- Solo (10), duplas (5 times) e trios (4 times). Em equipe, quem cai volta em 12 s se alguém do time estiver de pé.
+- Partida rápida com desconhecidos (salas públicas) e salas com código para amigos.
+- Quatro mapas: cemitério, hospital, shopping e esgoto.
+- Troféus, nível por personagem e visuais, guardados no próprio aparelho (`public/prog.js`).
+- Conversa por texto, reações e voz (`public/social.js`). Em equipe, a voz e as mensagens da partida vão só para o time: o servidor entrega apenas aos aparelhos indicados. O microfone exige HTTPS (ou localhost).
+
 ## Rodar no computador
 Precisa do Node.js 18 ou mais novo.
 

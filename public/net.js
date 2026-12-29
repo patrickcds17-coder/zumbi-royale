@@ -11,9 +11,9 @@ const Net = {
     this.mode = this.base ? 'room' : 'off'; this.onmode();
   },
   solo() { this.code = null; this.self = 'solo'; this.room = null; this.mine = {}; },
-  async join(code, presence) {
-    this.mine = { ...presence };
-    if (this.mode === 'ws') code = await this.wsJoin(code);
+  async join(code, presence, pub = 0) {
+    this.mine = { ...presence }; this.pub = pub;
+    if (this.mode === 'ws') code = await this.wsJoin(code, pub);
     else {
       let r;
       try { r = await this.base.join('zr-' + code); }
@@ -23,12 +23,21 @@ const Net = {
     }
     this.code = code; return code;
   },
-  lost: () => {},
+  lost: () => {}, onsay: () => {}, onvoice: () => {}, pub: 0,
+  get url() { return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + window.ZR_WS; },
+  // Partida rápida: pergunta a várias cópias do servidor quais salas públicas esperam gente
+  probe(size, n = 6, wait = 1600) {
+    return new Promise(ok => { const all = new Map(), ws = []; let left = n, over = false; const end = () => { if (over) return; over = true; clearTimeout(T); for (const w of ws) { w.onmessage = w.onclose = null; try { w.close(); } catch (e) {} } ok([...all].filter(([, r]) => r[1] === size).map(([k, r]) => [k, r[0]]).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))); }, T = setTimeout(end, wait);
+      for (let i = 0; i < n; i++) { const w = new WebSocket(this.url); let hit = false; const fin = () => { if (hit) return; hit = true; if (--left <= 0) end(); }; w.onclose = fin; w.onmessage = e => { const m = JSON.parse(e.data); if (!m.at) return; for (const [k, c, s] of m.open || []) all.set(k, [c, s]); fin(); }; ws.push(w); } });
+  },
+  say(say, to) { if (this.mode === 'ws' && this.room?.ws?.readyState === 1) this.room.ws.send(JSON.stringify(to ? { say, to } : { say })); },
+  voiceTo(ids) { this.vt = ids; if (this.mode === 'ws' && this.room?.ws?.readyState === 1) this.room.ws.send(JSON.stringify({ vt: ids })); },
+  voice(buf) { const w = this.room?.ws; if (this.mode === 'ws' && w?.readyState === 1 && w.bufferedAmount < 16384) w.send(buf); },
   // window.ZR_PIN: há várias cópias do servidor; as 3 primeiras letras do código dizem em qual a sala está.
-  wsJoin(code) {
+  wsJoin(code, pub = 0) {
     // A chave fica só na memória desta página: com ela o servidor devolve o mesmo lugar a quem caiu e voltou.
     const key = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
-    const pin = !!window.ZR_PIN, url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + window.ZR_WS, A = 'abcdefghjklmnprstuvxz';
+    const pin = !!window.ZR_PIN, url = this.url, A = 'abcdefghjklmnprstuvxz';
     const quiet = ws => { ws.onmessage = ws.onclose = null; try { ws.close(); } catch (e) {} };
     const seek = (limit, win, fail) => { // abre conexões até cair na cópia certa
       const end = Date.now() + limit, open = new Set(); let over = false, other = false;
@@ -56,18 +65,21 @@ const Net = {
           clearTimeout(slow); if (ws === room.ws) return down(); quiet(ws); if (room.left) return;
           if (room.up) born = Date.now() - RENEW + 15000; else if (++tries < 4) go(10000); else fail(false);
         }, slow = setTimeout(late, 6000);
-        ws.onclose = late;
+        ws.onclose = late; ws.binaryType = 'arraybuffer';
         ws.onmessage = e => {
-          heard = Date.now(); const m = JSON.parse(e.data);
+          heard = Date.now(); if (typeof e.data !== 'string') { if (ws === room.ws) this.onvoice(new TextDecoder().decode(new Uint8Array(e.data, 0, 13)), new Uint8Array(e.data, 13)); return; } const m = JSON.parse(e.data);
+          if (m.full) { clearTimeout(slow); ws.onclose = null; return fail(true); }
           if (m.you) {
+            this.pub = m.pub || 0;
             clearTimeout(slow); tries = 0; const old = room.ws; room.ws = ws; if (old && old !== ws) quiet(old);
             const back = done && !room.up; born = Date.now(); this.self = m.you; this.room = room; room.map.clear(); for (const [k, p] of m.all) room.map.set(k, p); room.up = true;
-            if (done) ws.send(JSON.stringify({ p: this.mine })); if (back) this.onback(); done = true; ok(code);
+            if (done) ws.send(JSON.stringify({ p: this.mine })); if (this.vt?.length) ws.send(JSON.stringify({ vt: this.vt })); if (back) this.onback(); done = true; ok(code);
           } else if (ws !== room.ws) return;
+          else if (m.from) this.onsay(m.from, m.say);
           else if (m.left) room.map.delete(m.left);
           else if (m.peer) room.map.set(m.peer, m.p);
         };
-        ws.send(JSON.stringify({ join: code, key, p: this.mine }));
+        ws.send(JSON.stringify({ join: code, key, pub: pub || undefined, p: this.mine }));
       };
       const go = limit => { heard = Date.now(); seeking = seek(limit, (ws, at) => { seeking = null; heard = Date.now(); use(ws, at); }, other => { seeking = null; if (room.up) born = Date.now() - RENEW + 15000; else fail(other); }); };
       const RENEW = 230000; // a Vercel corta a conexão aos 300 s: troca antes, sem sair da partida
@@ -96,7 +108,7 @@ const Net = {
     else this.room.presence(patch).catch(() => {});
   },
   leave() {
-    const r = this.room; this.room = null; this.code = null; this.self = 'solo'; this.mine = {};
+    const r = this.room; this.room = null; this.code = null; this.self = 'solo'; this.mine = {}; this.pub = 0; this.vt = null;
     if (r?.leave) try { r.leave()?.catch?.(() => {}); } catch (e) {}
     else if (r) r.presence({ n: null, c: null, j: null, W: null, m: null, q: null, k: null }).catch(() => {});
   },

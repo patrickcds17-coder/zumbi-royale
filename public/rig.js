@@ -1,0 +1,105 @@
+'use strict';
+// ---------- Material e animação ----------
+const Rig = (() => {
+const X = THREE;
+// textura de ruído que se repete: R manchas, G grão, B riscos verticais, A rachaduras
+const nT = (() => { const n = 256, D = new Uint8Array(n * n * 4), R = rng(9), tab = new Float32Array(65536); for (let i = 0; i < 65536; i++) tab[i] = R();
+  const vn = (x, y, p, py, o) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), g = (k, l) => tab[((k % p + p) % p + ((l % py + py) % py) * 241 + o * 7919) & 65535]; return lerp(lerp(g(i, j), g(i + 1, j), a), lerp(g(i, j + 1), g(i + 1, j + 1), a), b); };
+  const pts = Array.from({ length: 40 }, () => [R(), R()]);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const u = x / n, v = y / n, k = (y * n + x) * 4; let f = 0, a = .5; for (let o = 0; o < 5; o++) { const p = 4 << o; f += a * vn(u * p, v * p, p, p, o); a *= .5; }
+    const wx = u + (vn(u * 8, v * 8, 8, 8, 9) - .5) * .06, wy = v + (vn(u * 8, v * 8, 8, 8, 10) - .5) * .06; let d1 = 9, d2 = 9; for (const q of pts) { let dx = Math.abs(wx - q[0]), dy = Math.abs(wy - q[1]); if (dx > .5) dx = 1 - dx; if (dy > .5) dy = 1 - dy; const d = Math.sqrt(dx * dx + dy * dy); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+    D[k] = clamp((f - .2) * 1.65, 0, 1) * 255; D[k + 1] = (vn(u * 128, v * 128, 128, 128, 20) * .6 + vn(u * 64, v * 64, 64, 64, 21) * .4) * 255; D[k + 2] = (vn(u * 64, v * 5, 64, 5, 30) * .6 + vn(u * 128, v * 9, 128, 9, 31) * .4) * 255; D[k + 3] = clamp(1 - (d2 - d1) / .012, 0, 1) * 255; }
+  const t = new X.DataTexture(D, n, n); t.wrapS = t.wrapT = X.RepeatWrapping; t.magFilter = X.LinearFilter; t.minFilter = X.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; })();
+const U = { nT: { value: nT }, uT: { value: 0 }, uD: { value: 1 } };
+const BUMP = `vec3 bmp(vec3 N, float h, float k){ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, N), b = cross(N, sx); float dt = dot(sx, a); vec3 g = sign(dt) * (dFdx(h) * a + dFdy(h) * b); return normalize(abs(dt) * N - k * g); }`;
+function surf(o = {}) {
+  const m = new X.MeshStandardMaterial({ vertexColors: true, roughness: .8, metalness: 0, ...o });
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
+    s.vertexShader = 'attribute vec2 mt; varying vec2 vMt; varying vec3 vO, vON; uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vMt = mt; vO = position; vON = normal;
+      #ifdef USE_INSTANCING
+        vO = (instanceMatrix * vec4(position, 1.)).xyz;
+      #endif
+      if (mt.x > 9.5 && mt.x < 10.5) { float q = position.y * position.y * .05; transformed.x += sin(uT * 1.5 + vO.x * .9 + vO.z * .6) * q; transformed.z += cos(uT * 1.2 + vO.z * .8) * q * .7; }`);
+    s.fragmentShader = 'varying vec2 vMt; varying vec3 vO, vON; uniform sampler2D nT; uniform float uD; float mH, mR, mM, mG;\n' + s.fragmentShader.replace('void main() {', BUMP + '\nvoid main() {').replace('#include <color_fragment>', `#include <color_fragment>
+      vec3 bw = pow(abs(normalize(vON)), vec3(4.)); bw /= bw.x + bw.y + bw.z;
+      #define TR(k) (texture2D(nT, vO.zy * k) * bw.x + texture2D(nT, vO.xz * k) * bw.y + texture2D(nT, vO.xy * k) * bw.z)
+      vec4 A = TR(.33), B = TR(1.25); vec3 c = diffuseColor.rgb; float id = floor(vMt.x + .5); mH = 0.; mR = .85; mM = 0.; mG = 0.;
+      if (id < .5) { c *= .68 + .55 * B.r; c = mix(c, c * vec3(.55, .48, .42), smoothstep(.5, .8, A.r) * .8); mH = B.g * .5 + B.r; mR = .95; }
+      else if (id < 1.5) { c *= .8 + .4 * A.r; c = mix(c, c * vec3(.78, .55, .58), smoothstep(.5, .75, B.r) * .55); c *= 1. - .2 * smoothstep(.55, .8, B.g); mH = B.r * .8 + B.g * .35; mR = .55; }
+      else if (id < 2.5) { c *= .78 + .4 * B.r; c = mix(c, c * vec3(.5, .37, .22), smoothstep(.45, .8, A.r) * .75); c *= 1. - .55 * B.a * step(.5, A.r); mH = B.r * .8 - B.a * .5; mR = .65; }
+      else if (id < 3.5) { float ru = smoothstep(.57, .74, A.r * .55 + B.r * .45), sc = smoothstep(.62, .78, B.b); c = mix(c * (.72 + .45 * B.r) + sc * .1, vec3(.3, .115, .04) * (.5 + B.g), ru * .85); mH = B.r * .5 - sc * .3 + ru * B.g; mR = mix(.36, .95, ru); mM = mix(.45, 0., ru); }
+      else if (id < 4.5) { c *= .62 + .65 * B.r; c *= 1. - .4 * B.a; mH = B.r - B.a * .6 + B.g * .2; mR = .6; }
+      else if (id < 5.5) { c *= .55 + .9 * B.b; mH = B.b; mR = .7; }
+      else if (id < 6.5) { mG = 1.; }
+      else if (id < 7.5) { c *= .5 + .9 * B.b; c *= .8 + .4 * A.r; mH = B.b * 1.2; mR = .9; }
+      else if (id < 8.5) { float ms = smoothstep(.25, .75, normalize(vON).y) * smoothstep(.42, .62, A.r); c *= .55 + .75 * A.r + .25 * (B.g - .5); c *= 1. - .5 * B.a * step(.4, A.g); c = mix(c, vec3(.1, .135, .04) * (.6 + B.g), ms * .8); mH = B.r * 1.5 - B.a * .6 + B.g * .5; mR = .92; }
+      else if (id < 9.5) { mR = .15; }
+      else if (id < 10.5) { c *= .6 + .8 * A.r; mR = .9; }
+      else { c *= .9 + .2 * A.r; mH = B.g * .12 + A.r * .2; mR = .52; }
+      c *= mix(.26, 1., vMt.y); diffuseColor.rgb = c;`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mM;')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (uD > .5) normal = bmp(normal, mH, .022);\nif (vMt.x > 9.5 && vMt.x < 10.5) normal = normalize((viewMatrix * vec4(normalize(vON).x * .5, .85, .4, 0.)).xyz);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mG * 1.5;')
+      .replace('#include <opaque_fragment>', `float rm = pow(1. - max(dot(normalize(vViewPosition), normal), 0.), 3.); outgoingLight += (vec3(.3, .42, .62) * .3 + diffuseColor.rgb * .7) * rm * clamp(normal.y + .35, 0., 1.) * vMt.y * (1. - mG) * (vMt.x > 9.5 && vMt.x < 10.5 ? 0. : 1.);
+#include <opaque_fragment>`); }; m.customProgramCacheKey = () => 'surf'; return m; }
+const outline = (w, c = '#0c0a0e') => { const m = new X.MeshBasicMaterial({ color: c, side: X.BackSide }); m.onBeforeCompile = s => { s.vertexShader = 'attribute float ink;\n' + s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normal * ${w.toFixed(3)} * ink;`); }; m.customProgramCacheKey = () => 'ol' + w; return m; };
+const OL = outline(.016);
+
+// ---------- Boneco articulado ----------
+function model(d, scale = 1, lo = true) {
+  const g = Art.build(d, lo), J = g.userData.J, mat = surf(), root = new X.Group(), B = J.p.map(() => new X.Bone());
+  B.forEach((b, i) => { const p = J.p[i], q = J.par[i] < 0 ? [0, 0, 0] : J.p[J.par[i]]; b.position.set(p[0] - q[0], p[1] - q[1], p[2] - q[2]); (J.par[i] < 0 ? root : B[J.par[i]]).add(b); }); root.updateMatrixWorld(true);
+  const sk = new X.Skeleton(B), a = new X.SkinnedMesh(g, mat), o = new X.SkinnedMesh(g, OL), I = new X.Matrix4(); a.castShadow = true; for (const m of [a, o]) { m.frustumCulled = false; root.add(m); m.bind(sk, I); }
+  root.scale.setScalar(scale); return { d, root, mat, sk, mesh: a, ink: o, ph: rnd(9), sp: 0, flash: 0, s: scale, B, hip: B[0], ch: B[1], hd: B[2], aL: B[3], eL: B[4], wL: B[5], aR: B[6], eR: B[7], wR: B[8], lL: B[9], kL: B[10], lR: B[11], kR: B[12], ex: B[13], ex2: B[14], hy: d.hip[1] };
+}
+const gone = m => { m.root.removeFromParent(); m.sk.dispose(); m.mat.dispose(); };
+// postura parada: braço esq. [x, z, cotovelo, punho], braço dir. idem, abertura das pernas, passo, gingado, ritmo
+const ST = {
+  zombie: { L: [-1.38, .06, -.15, .75], R: [-1.5, -.04, -.2, .85], st: .5, ro: .1, hd: .16 },
+  rattle: { L: [.1, -.25, -.45, 0], R: [.05, .62, -.95, .15], st: .8, ro: .08, rt: 1.35, bo: 1.6 },
+  march: { L: [.05, -.3, -.5, 0], R: [0, .42, -.85, .15], lg: .1, st: .55, ro: .06, rt: .85, bo: 1.2 },
+  drag: { L: [-.15, -.14, -.2, .1], R: [.1, .3, -.3, .42], lg: .1, st: .62, ro: .09, rt: .72, hx: -.12 },
+  sneak: { L: [-.95, -.12, -.45, 0], R: [-.35, .2, -1.2, 0], lg: .09, st: .8, ro: .03, ln: .22 },
+  limp: { L: [-.12, -.2, -.25, .1], R: [-.42, .34, -1.3, .1], lg: .1, st: .6, ro: .13, rt: .72, hx: -.1 },
+  ape: { L: [-.15, -.16, -.35, .1], R: [-.15, .16, -.35, .1], lg: .1, st: .9, ro: .05, hx: -.05 },
+  sway: { L: [-.3, -.1, -.3, .2], R: [-.5, .06, -.55, .3], st: .6, ro: .13, hd: .1, hx: -.12 },
+  run: { L: [-.75, .32, -.95, 0], R: [-.45, .1, -1.1, 0], lg: .07, st: .95, ro: .03, rt: 1.1, ln: .1 },
+  stomp: { L: [-.1, -.3, -.55, 0], R: [-.1, .3, -.55, 0], lg: .13, st: .55, ro: .09, rt: .78, bo: 1.7 },
+  waddle: { L: [0, -.45, -.5, 0], R: [-.4, .32, -1.05, 0], lg: .08, st: .55, ro: .15, bo: .7 },
+  granny: { L: [-.7, .3, -.8, 0], R: [-.5, .1, -1.05, 0], st: .4, ro: .05, rt: 1.3, bo: .6 },
+  lanky: { L: [.05, -.22, -.25, 0], R: [-.45, .15, -1.1, 0], lg: .04, st: .75, ro: .09, rt: .85, bo: 1.4, hd: .14 },
+};
+function pose(m, dt, speed, o = {}) {
+  const d = m.d, S0 = ST[d.mv], at = d.at; m.sp = lerp(m.sp, speed, Math.min(1, dt * 10)); m.ph += dt * (2 + m.sp * 1.9 * (S0.rt || 1) * clamp(1.1 / m.hy, .65, 1.35));
+  const w = Math.min(1, m.sp / 4), s = Math.sin(m.ph), c = Math.cos(m.ph), I = Math.sin(m.ph * .7), k = o.shot || 0, u = k > 0 ? o.u ?? 1 : 1, hit = u < 1 && !o.lurch, H = m.hy, kb = (d.kb || .05) + .06 * w, ape = d.mv === 'ape';
+  let lean = (d.hunch || 0) + (S0.ln || .06) * w + I * .012, turn = s * .1 * w, roll = s * S0.ro * (w * .85 + .15 * (S0.hd ? 1 : 0)), bob = (Math.abs(c) - .6) * .05 * H * w * (S0.bo || 1) + I * .008, st = S0.st;
+  const A = S0.L, R = S0.R, set = (n, a, b, x, z, e, h) => { m['a' + n].rotation.set(x - lean * .85, 0, z); m['e' + n].rotation.x = e; m['w' + n].rotation.x = h || 0; };
+  const free = q => q[0] > -.3 ? .55 : .1; // braço solto balança; braço com arma quase não
+  set('L', 0, 0, A[0] - s * free(A) * w + I * .03, A[1] - .02 * I, A[2] - .3 * w * (A[0] > -.3), A[3]); set('R', 0, 0, R[0] + s * free(R) * w * .6 + I * .025, R[1] + .02 * I, R[2], R[3]);
+  let lL = s * st * w - kb, lR = -s * st * w - kb, kL = kb * 1.5 + Math.max(0, -c) * 1.05 * w, kR = kb * 1.5 + Math.max(0, c) * 1.05 * w, hx = -lean * .7 + (S0.hx || 0) + s * .03, hz = Math.sin(m.ph * .5) * (S0.hd || .035);
+  if (d.mv === 'limp') { kL *= .45; bob += Math.max(0, s) * .06 * H * w; }
+  if (d.mv === 'zombie') { kR *= .4; }
+  if (ape && w > .05) { lean = lerp(lean, 1.12, w); hx = -lean * .85; const f = -1.12 - c * .5; set('L', 0, 0, lerp(A[0], f, w) + lean * .85 - lean, -.12, lerp(A[2], -.25 - Math.max(0, s) * .7, w), 0); set('R', 0, 0, lerp(R[0], f + .3 * s, w) + lean * .85 - lean, .12, lerp(R[2], -.25 - Math.max(0, s) * .7, w), 0); lL = c * .85 * w - .5 * w - kb; lR = c * .85 * w - .28 * w - kb; kL = kR = kb * 1.5 + (.7 + Math.max(0, s) * .7) * w; bob = Math.abs(s) * .16 * w - .3 * w; }
+  if (hit) { // preparação curta, batida rápida, corpo acompanha
+    const e = 1 - (1 - u) ** 3, q = Math.sin(u * Math.PI), sd = o.cmb % 2 ? 1 : -1, G = (n, x, z, l, h = 0, y = 0) => { m['a' + n].rotation.set(x, y, z); m['e' + n].rotation.x = l; m['w' + n].rotation.x = h; };
+    if (at === 'sword') { G('R', -1.35, sd * lerp(.9, -.75, e), lerp(-1.1, -.1, e), .7, 0); turn = sd * lerp(.8, -.8, e); lean += .12; G('L', .3, -.6, -.7); lL -= .35 * q; }
+    else if (at === 'cleave' || at === 'over') { const x = lerp(-3.05, -.75, e); G('R', x, -.12, lerp(-.9, -.1, e), lerp(-.5, .5, e)); at === 'over' ? G('L', x + .1, .42, lerp(-1.1, -.35, e)) : G('L', -.3, -.7, -.6); lean += lerp(-.4, .45, e); bob += q * .1; }
+    else if (at === 'claw') { const a = sd > 0 ? 'R' : 'L', b = sd > 0 ? 'L' : 'R'; G(a, -1.5, sd * lerp(1.1, -.45, e), lerp(-1.2, -.15, e)); G(b, -.5, -sd * .5, -1); turn = sd * lerp(.7, -.7, e); lean += .18; bob += q * .12; }
+    else if (at === 'bow') { G('L', -1.5 - lean, .08, -.05); G('R', -1.45 - lean, lerp(.15, .95, Math.min(1, u * 2.2)), lerp(-.6, -2.1, Math.min(1, u * 2.2))); turn = -.45; }
+    else if (at === 'scream') { G('L', -.3, -1 - q * .4, -.7); G('R', .1, 1 + q * .4, -.7); hx = lerp(-.7, .15, e) - lean * .4; lean += lerp(-.4, .3, e); bob += Math.sin(u * 50) * .02; }
+    else if (at === 'throw') { G('R', lerp(-2.9, -.7, e), .05, lerp(-1.2, -.15, e)); turn = lerp(.45, -.4, e); lean += lerp(-.2, .25, e); }
+    else if (at === 'fists') { const a = sd > 0 ? 'R' : 'L', b = sd > 0 ? 'L' : 'R'; G(a, lerp(-.6, -1.55 - lean, q), sd * -.1, lerp(-1.7, -.05, q)); G(b, -.7, -sd * .3, -1.8); turn = sd * -.55 * q; lean += .1; }
+    else { m.aR.rotation.x += k * .22; m.eR.rotation.x -= k * .12; lean -= k * .1; }
+  }
+  if (o.spin) { m.aL.rotation.set(0, 0, -1.4); m.eL.rotation.x = 0; m.aR.rotation.set(0, 0, 1.45); m.eR.rotation.x = -.1; if (at === 'sword') m.wR.rotation.x = .2; }
+  m.ch.rotation.set(lean, turn, roll * .5); m.hip.rotation.set(0, -turn * .4, roll * .5); m.hd.rotation.set(hx, -turn * .6, hz - roll * .5);
+  if (ape) { lL *= .72; lR *= .72; kL *= .68; kR *= .68; }
+  const lg = S0.lg || .05, kn = d.kn, sh = H - kn; m.lL.rotation.set(lL, 0, -lg); m.lR.rotation.set(lR, 0, lg); m.kL.rotation.set(kL, 0, lg * .6); m.kR.rotation.set(kR, 0, -lg * .6);
+  const reach = (a, b) => Math.cos(a) * kn + Math.cos(a + b) * sh; m.hip.position.y = Math.max(reach(lL, kL), reach(lR, kR)) + bob * .6 + (ape ? bob * .4 + .1 * w : 0); // pé de apoio sempre no chão
+  if (d.extra) d.fur ? (m.ex.rotation.set(.12 * I, s * .35 * (w + .3), 0), m.ex2.rotation.set(.1 * I, Math.sin(m.ph - 1) * .4, 0)) : (m.ex.rotation.set(.1 - lean * .7 + w * .5 + s * .05, 0, I * .04), m.ex2.rotation.set(.1 + w * .3 + Math.sin(m.ph * 1.7) * .1 * (w + .3), 0, Math.sin(m.ph) * .06));
+  m.flash = Math.max(0, m.flash - dt * 6); m.mat.emissive.setRGB(m.flash * .8, m.flash * .4, m.flash * .35);
+  const q = 1 + m.flash * .08; m.root.scale.set(m.s * q, m.s / q, m.s * q);
+}
+return { surf, outline, OL, model, gone, pose, U, nT, BUMP };
+})();

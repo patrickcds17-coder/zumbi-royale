@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: zumbi-royale
+    runtime: node
+    plan: free
+    region: virginia
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /

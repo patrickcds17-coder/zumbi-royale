@@ -43,6 +43,7 @@ function group() {
 let toastT; V.toast = t => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $('toast').hidden = true, 3500); };
 const click = (id, f) => $(id).onclick = () => { Snd.init(); Snd.play('ui'); f(); };
 click('bHelp', () => $('help').hidden = false); click('bOk', () => { $('help').hidden = true; LS.set('help', 1); });
+{ const L = ['leve', 'médio', 'alto'], q0 = V.q, show = () => { $('bGfx').textContent = 'Gráficos: ' + (V.auto ? 'auto' : L[V.q]); }; show(); click('bGfx', () => { const c = V.auto ? 2 : V.q - 1; V.auto = c < 0; V.setQ(V.auto ? q0 : c); try { V.auto ? localStorage.removeItem('zr-gfx') : localStorage.setItem('zr-gfx', c); } catch (e) { } show(); }); }
 click('bSnd', () => { Snd.on = !Snd.on; $('bSnd').textContent = Snd.on ? 'Som: sim' : 'Som: não'; });
 click('bSolo', () => { Net.solo(); S.ph = 0; hostStart([['solo', nick(), ch, Prog.skin(ch), 0]], opt.m, opt.p); seenEp = S.ep; show('game'); });
 click('bNew', () => { const A = 'ABCDEFGHJKLMNPRSTUVXZ'; enter(window.ZR_PIN ? '' : Array.from({ length: 4 }, () => A[Math.random() * A.length | 0]).join('')); });
@@ -230,7 +231,7 @@ function tick(dt, draw) {
 }
 function frame() {
   requestAnimationFrame(frame); const t = now(), dt = Math.min(.25, (t - last) / 1000); last = t;
-  if (!V.low && ++frames > 90 && screen === 'game') { slow = lerp(slow, dt, .02); if (slow > .03 && frames > 240) V.setLow(); }
+  if (V.auto && V.q && ++frames > 90 && screen === 'game') { slow = lerp(slow, dt, .02); if (slow > .028 && frames > 240) { V.setQ(V.q - 1); frames = 0; slow = .016; } }
   tick(dt, true);
 }
 // aba escondida: segue publicando devagar em vez de congelar

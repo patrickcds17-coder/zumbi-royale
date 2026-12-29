@@ -1,6 +1,5 @@
 'use strict';
 // ---------- Visual 3D cartoon (Three.js) ----------
-const V = { low: false };
 {
 const X = THREE, col = new X.Color();
 const canvas = document.getElementById('gl');
@@ -10,7 +9,7 @@ const scene = new X.Scene(), menu = new X.Scene();
 scene.background = new X.Color('#38424a'); scene.fog = new X.Fog('#38424a', 34, 74); menu.background = new X.Color('#2c3640'); menu.fog = new X.Fog('#3d4a54', 12, 34);
 const cam = new X.PerspectiveCamera(42, 1, .5, 160), mcam = new X.PerspectiveCamera(34, 1, .1, 60);
 
-const { surf, outline, model, gone, pose, U } = Rig, toon = surf, OL = outline(.016), OLs = outline(.026);
+const { surf, outline, model, gone, pose, U } = Rig, toon = surf, OL = Rig.OL, OLs = outline(.02, '#120d12');
 R3.toneMapping = X.ACESFilmicToneMapping; R3.toneMappingExposure = 1.3;
 const { P3, DEF, HORDE, cleaver } = Art; // modelos em chars.js
 const sph = (r, a = r > .3 ? 14 : 9, b = r > .3 ? 9 : 6) => new X.SphereGeometry(r, a, b), box = (x, y, z, r = .1) => new X.RoundedBoxGeometry(x, y, z, r > .3 ? 2 : 1, Math.min(r, x / 2.01, y / 2.01, z / 2.01)),
@@ -33,26 +32,42 @@ function aura(m, f, dt, T0) {
 }
 
 // ---------- Luz ----------
-function light(sc) { const h = new X.HemisphereLight('#b9c8e6', '#5a4c40', 2), d = new X.DirectionalLight('#ffe6c4', 3.8); sc.add(h, d, d.target); return d; }
-scene.userData.L = null; const sun = light(scene), hemi = scene.children[0]; sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536); Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 70 }); sun.shadow.bias = -.002; sun.shadow.normalBias = .04;
+function light(sc, k = 0) { const h = new X.HemisphereLight('#b9c8e6', '#5a4c40', 1.05), d = new X.DirectionalLight('#ffe6c4', 3.9); sc.add(h, d, d.target); sc.environment = Rig.env(R3, k); sc.environmentIntensity = .85; return d; }
+scene.userData.L = null; const sun = light(scene), hemi = scene.children[0]; sun.castShadow = true; sun.shadow.mapSize.set(V.q > 1 ? 2048 : 1280, V.q > 1 ? 2048 : 1280); Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 70 }); sun.shadow.bias = -.002; sun.shadow.normalBias = .04;
+const back = new X.DirectionalLight('#8fb0e8', 1.3); scene.add(back, back.target); // contraluz que recorta os lutadores
+const LP = Array.from({ length: 5 }, () => { const l = new X.PointLight('#ffb060', 0, 9.5, 1.6); l.position.set(0, -50, 0); scene.add(l); return l; }); let lampL = [];
 const msun = light(menu); msun.position.set(4, 7, 8); msun.castShadow = true; msun.shadow.mapSize.set(1024, 1024); Object.assign(msun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5 }); msun.shadow.normalBias = .03;
 
 // ---------- Mapa ----------
 let world = null, bushMat = null, crates = [], miniMap = document.createElement('canvas');
 const coffinG = World.casket;
 const brainG = fuse([P3(sph(.42), '#ff8fc0', [-.17, 0, 0], [0, 0, 0], [.8, .85, 1.1]), P3(sph(.42), '#ff8fc0', [.17, 0, 0], [0, 0, 0], [.8, .85, 1.1]), P3(tor(.22, .07), '#f0609c', [-.25, .16, .1], [1, .5, 0]), P3(tor(.22, .07), '#f0609c', [.25, .16, .1], [1, -.5, 0]), P3(cyl(.1, .07, .3, 8), '#f0609c', [0, -.4, -.12])]);
-const wmat = surf(), W3 = World, gmat = new X.MeshStandardMaterial({ roughness: .95 }), omat = new X.MeshStandardMaterial({ roughness: .95, color: '#434a2b' }); gmat.onBeforeCompile = omat.onBeforeCompile = s => { Object.assign(s.uniforms, U); s.vertexShader = 'varying vec3 vO;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = position;'); s.fragmentShader = 'varying vec3 vO; uniform sampler2D nT; uniform float uD;\n' + s.fragmentShader.replace('void main() {', Rig.BUMP + '\nvoid main() {').replace('#include <map_fragment>', `#include <map_fragment>
-  vec4 A = texture2D(nT, vO.xz * .21), B = texture2D(nT, vO.xz * .83); diffuseColor.rgb *= (.55 + .55 * A.r + .5 * B.r) * (.82 + .36 * B.g);`).replace('#include <normal_fragment_maps>', 'if (uD > .5) normal = bmp(normal, B.r + B.g * .35 - B.a * .15, .07);'); };
+const wmat = surf(), W3 = World, UG = { uG: { value: 0 }, uE: { value: 1 / 2048 } }, gmat = new X.MeshStandardMaterial({ roughness: .95 }), omat = new X.MeshStandardMaterial({ roughness: .95, color: '#434a2b' }); gmat.onBeforeCompile = omat.onBeforeCompile = s => { Object.assign(s.uniforms, U, UG); s.vertexShader = 'varying vec3 vO;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = position;'); s.fragmentShader = 'varying vec3 vO; uniform sampler2D nT; uniform sampler2DArray tA; uniform float uD, uG, uE; float gR; vec2 gN;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  vec4 A = texture2D(nT, vO.xz * .09), B = texture2D(nT, vO.xz * .37); gR = .95; gN = vec2(0.); vec3 c = diffuseColor.rgb;
+  if (uD > .5) { float gs = uG > .5 ? 0. : smoothstep(-.012, .012, c.g - c.r);
+    vec3 a = uG > .5 ? texture(tA, vec3(vO.xz * .19, 10.)).xyz : texture(tA, vec3(vO.xz * .27, 8.)).xyz, b = texture(tA, vec3(vO.xz * .4, 9.)).xyz; float k = smoothstep(.38, .62, gs + (b.z - a.z) * .45); vec3 m = mix(a, b, k); gN = (m.xy * 2. - 1.) * (uG > .5 ? .55 : 1.1);
+    #ifdef USE_MAP
+      vec3 L = vec3(.3, .6, .1); gN += vec2(dot(texture2D(map, vMapUv - vec2(uE, 0.)).rgb - texture2D(map, vMapUv + vec2(uE, 0.)).rgb, L), dot(texture2D(map, vMapUv + vec2(0., uE)).rgb - texture2D(map, vMapUv - vec2(0., uE)).rgb, L)) * (uG > .5 ? 1.6 : 3.2) * (1. - k);
+    #endif
+    c *= (.5 + .95 * m.z) * (.74 + .5 * B.r); c = mix(c, c * vec3(1.3, 1.22, .72), k * smoothstep(.5, .8, A.r) * .6);
+    float wet = smoothstep(.40, .33, texture2D(nT, vO.xz * .03, 2.5).r + (texture2D(nT, vO.xz * .11, 2.).r - .5) * .16 + m.z * .03) * (1. - gs * .9) * (uG > 2.5 ? 1. : uG > .5 ? .8 : 1.); gR = uG < .5 ? mix(.92, .8, m.z) : uG < 1.5 ? mix(.55, .3, m.z) : uG < 2.5 ? mix(.42, .2, m.z) : mix(.7, .4, m.z);
+    c *= 1. - .5 * wet; gR = mix(gR, .05, wet); gN *= 1. - .93 * wet; }
+  else c *= (.55 + .55 * A.r + .5 * B.r) * (.82 + .36 * B.g);
+  diffuseColor.rgb = c;`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gR;').replace('#include <normal_fragment_maps>', 'if (uD > .5) normal = normalize((viewMatrix * vec4(gN.x, 1., gN.y, 0.)).xyz);'); };
+// poeira, vaga-lumes e esporos no ar
+const motes = (() => { const n = 170, g = new X.BufferGeometry(), p = new Float32Array(n * 3), s = new Float32Array(n), R = rng(3); for (let i = 0; i < n; i++) { p[i * 3] = R() * 44; p[i * 3 + 1] = R() * 6; p[i * 3 + 2] = R() * 34; s[i] = R(); } g.setAttribute('position', new X.BufferAttribute(p, 3)); g.setAttribute('s', new X.BufferAttribute(s, 1));
+  const m = new X.Points(g, new X.ShaderMaterial({ transparent: true, depthWrite: false, blending: X.AdditiveBlending, uniforms: { t: U.uT, f: { value: new X.Vector2() }, c: { value: new X.Color('#d8ff7a') }, z: { value: 1 } }, vertexShader: 'attribute float s; uniform float t, z; uniform vec2 f; varying float a; void main(){ vec3 p = position; p.x += sin(t * .4 + s * 40.) * 1.2 + t * .25; p.z += cos(t * .33 + s * 30.) * 1.2; p.y = mod(p.y + t * (.1 + s * .15), 6.); p.x = f.x + mod(p.x - f.x, 44.) - 22.; p.z = f.y + mod(p.z - f.y, 34.) - 20.; a = (.35 + .65 * pow(.5 + .5 * sin(t * (1. + s * 2.) + s * 60.), 3.)) * smoothstep(0., .8, p.y) * smoothstep(6., 4., p.y); vec4 q = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * q; gl_PointSize = z * (.5 + s) / -q.z; }', fragmentShader: 'uniform vec3 c; varying float a; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(c * a * (smoothstep(1., 0., d) * .5 + smoothstep(.4, 0., d) * 1.5), 1.);\n#include <colorspace_fragment>\n}' })); m.frustumCulled = false; m.renderOrder = 4; m.visible = V.q > 0; scene.add(m); return m; })();
 let mist = [];
 function buildWorld() {
   if (world) { scene.remove(world); world.traverse(o => { if (o.userData.own) { o.geometry.dispose(); if (o.userData.map) { o.userData.map.dispose(); } } if (o.isInstancedMesh) o.dispose(); }); }
   world = new X.Group(); scene.add(world); const R = rng(M.seed + 7), at = (i, j) => (j >> 3) * 4 + (i >> 3), chunk = Array.from({ length: 16 }, () => ({ w: [], b: [], t: [] }));
-  const TH = MAPS[M.map], K3 = M.map ? Themes : W3; scene.background.set(TH.fog); scene.fog.color.set(TH.fog); omat.color.set(TH.gnd); hemi.color.set(TH.sky); sun.color.set(TH.sun); W3.swampM.uniforms.uW.value = M.map;
+  const TH = MAPS[M.map], K3 = M.map ? Themes : W3; scene.background.set(TH.fog); scene.fog.color.set(TH.fog); omat.color.set(TH.gnd); hemi.color.set(TH.sky); sun.color.set(TH.sun); W3.swampM.uniforms.uW.value = M.map; UG.uG.value = M.map; scene.environment = Rig.env(R3, M.map); back.color.set(TH.sky); motes.material.uniforms.c.value.set(['#d8f06a', '#b8dce0', '#ffc0dc', '#8fe04a'][M.map]);
   const { out, lamps } = K3.walls(M, M.seed), gr = K3.paint(M, M.seed, lamps);
-  for (const [l, i, j] of out) chunk[at(i, j)].w.push(l); for (const [l, i, j] of K3.litter(M, R, gr.path)) chunk[at(i, j)].w.push(l);
+  for (const [l, i, j] of out) chunk[at(i, j)].w.push(l); for (const [l, i, j] of K3.litter(M, R, gr.path)) chunk[at(i, j)].w.push(l); if (V.q) for (const [l, i, j] of Themes.decor(M, R)) chunk[at(i, j)].w.push(l);
+  UG.uE.value = 1 / gr.c.width; lampL = lamps.map(l => [l[0], l[1], l[2]]); for (const l of LP) l.color.set(['#ffa850', '#cfeeff', '#ffc4e4', '#e6ffa8'][M.map]);
   const tx = new X.CanvasTexture(gr.c); tx.colorSpace = X.SRGBColorSpace; tx.anisotropy = 8; gmat.map = tx; gmat.needsUpdate = true; const gm = new X.Mesh(new X.PlaneGeometry(N * T, N * T).rotateX(-Math.PI / 2), gmat); gm.receiveShadow = true; gm.userData = { own: 1, map: tx }; world.add(gm);
   const og = new X.PlaneGeometry(260, 260).rotateX(-Math.PI / 2), om = new X.Mesh(og, omat); om.position.y = -.05; om.receiveShadow = true; om.userData.own = 1; world.add(om);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const v = M.g[j * N + i], x = c2w(i), z = c2w(j); if (v === BUSH) chunk[at(i, j)].b.push([x, z, 1]); if (v === FLOOR) for (let k = 0; k < 5; k++) { const a = x + R() * 2 - 1, b = z + R() * 2 - 1; if (gr.path(a, b) < .45) chunk[at(i, j)].t.push([a, b]); } }
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const v = M.g[j * N + i], x = c2w(i), z = c2w(j); if (v === BUSH) chunk[at(i, j)].b.push([x, z, 1]); if (v === FLOOR) for (let k = 0; k < (V.q > 1 ? 11 : V.q ? 7 : 4); k++) { const a = x + R() * 2 - 1, b = z + R() * 2 - 1; if (gr.path(a, b) < .45) chunk[at(i, j)].t.push([a, b]); } }
   // cerca e entorno em quatro lados: só o visível é desenhado
   const far = [[], [], [], []]; for (const g of K3.border(rng(5), M.map).flat(9)) { g.computeBoundingBox(); const c = g.boundingBox.getCenter(new X.Vector3()); far[Math.abs(c.x) > Math.abs(c.z) ? (c.x > 0 ? 0 : 1) : c.z > 0 ? 2 : 3].push(g); }
   Art.setQ(1); const put = (l, sh) => { const g = X.mergeGeometries(l.flat(9)); W3S(g, .16, .75); const m = new X.Mesh(g, wmat); m.castShadow = sh; m.receiveShadow = true; m.userData.own = 1; world.add(m); };
@@ -61,7 +76,7 @@ function buildWorld() {
   const inst = (g, mat, l, f, sh) => { if (!l.length) return; const m = new X.InstancedMesh(g, mat, l.length); l.forEach((b, i) => { q.position.set(b[0], 0, b[1]); q.rotation.y = R() * TAU; f(q); q.updateMatrix(); m.setMatrixAt(i, q.matrix); }); m.castShadow = sh; m.receiveShadow = true; m.computeBoundingSphere(); world.add(m); return m; };
   for (const c of chunk) { M.map ? inst(Themes.BUSHES[M.map], bushMat, c.b, o => { if (M.map < 3) o.rotation.y = 0; o.scale.set(1, 1, 1); }, false) : inst(W3.bushG, bushMat, c.b, o => o.scale.set(1.05, .95 + R() * .25, 1.05), false); const t = inst(W3.tuftG, tuftMat, c.t, o => o.scale.setScalar(.7 + R() * .9), false); if (t) t.userData.tuft = 1; }
   const sg = W3.swampG(M); if (sg) { const m = new X.Mesh(sg, W3.swampM); m.userData.own = 1; m.renderOrder = 1; world.add(m); }
-  for (const [x, z, s, l] of lamps) if (l) { const g = new X.Sprite(glowM); g.position.set(x, 2.4, z); g.scale.setScalar(2.6); world.add(g); }
+  for (const [x, z, s, l] of lamps) if (l) { const g = new X.Sprite(glowM); g.position.set(x, 2.4, z); g.scale.setScalar(M.map === 0 ? 2.6 : 1.5); world.add(g); }
   mist = Array.from({ length: V.low ? 0 : 12 }, () => { const m = new X.Mesh(mistG, mistM); m.position.set(rnd(-30, 30), rnd(.5, 1.1), rnd(-30, 30)); m.rotation.y = rnd(TAU); m.scale.setScalar(rnd(9, 16)); m.renderOrder = 3; m.userData.v = rnd(.2, .6); world.add(m); return m; });
   crates = M.crates.map(([cx, cz]) => { const g = new X.Group(), m = new X.Mesh(coffinG, surf()); m.castShadow = m.receiveShadow = true; g.add(m, new X.Mesh(coffinG, OL)); g.position.set(cx, 0, cz); g.rotation.y = R() * .8 - .4; g.userData.m = m; world.add(g); return g; });
   miniMap.width = miniMap.height = N * 4; const mm = miniMap.getContext('2d'); mm.drawImage(gr.c, 0, 0, N * 4, N * 4); mm.fillStyle = M.map ? 'rgba(20,24,28,.12)' : 'rgba(170,190,120,.25)'; mm.fillRect(0, 0, N * 4, N * 4); for (let i = 0; i < N * N; i++) if (M.g[i]) { mm.fillStyle = TH.mini[M.g[i]]; mm.fillRect(i % N * 4, (i / N | 0) * 4, 4, 4); }
@@ -155,8 +170,8 @@ FX = {
 
 // ---------- Quadro ----------
 let W0 = 0, H0 = 0;
-V.resize = () => { W0 = innerWidth; H0 = innerHeight; R3.setPixelRatio(Math.min(devicePixelRatio || 1, V.low ? 1 : 1.75)); R3.setSize(W0, H0, false); };
-V.setLow = () => { V.low = true; U.uD.value = 0; R3.shadowMap.enabled = false; sun.castShadow = msun.castShadow = false; V.resize(); };
+V.resize = () => { W0 = innerWidth; H0 = innerHeight; R3.setPixelRatio(Math.min(devicePixelRatio || 1, [1, 1.5, 1.75][V.q])); motes.material.uniforms.z.value = H0 * R3.getPixelRatio() * .16; R3.setSize(W0, H0, false); };
+V.setQ = q => { V.q = q; const w = V.low; V.low = q === 0; U.uD.value = q ? 1 : 0; sun.castShadow = msun.castShadow = R3.shadowMap.enabled = q > 0; motes.visible = q > 0; LP.forEach((l, i) => { l.visible = i < [0, 3, 5][q]; }); if (!q) Post.free(); if (w !== V.low) for (const s of [scene, menu]) s.traverse(o => { if (o.material) o.material.needsUpdate = true; }); V.resize(); };
 const v3 = new X.Vector3();
 V.project = (x, y, z) => { v3.set(x, y, z).project(cam); return [(v3.x + 1) / 2 * W0, (1 - v3.y) / 2 * H0, v3.z]; };
 const ray = new X.Raycaster(), plane = new X.Plane(new X.Vector3(0, 1, 0), -.8), hitP = new X.Vector3();
@@ -198,7 +213,10 @@ V.draw = (dt, foc, aimS) => {
   if (bushMat) { const o = viewer && inBush(viewer.x, viewer.z) ? .62 : 1; bushMat.opacity = lerp(bushMat.opacity, o, Math.min(1, dt * 8)); }
   { const L = S.md > 1 && S.me >= 0 && !ci ? S.f.filter(f => f.i !== S.me && !f.pl && mate(f.i, S.me)) : []; palRings.forEach((m, i) => { m.visible = !!L[i]; if (L[i]) m.position.set(L[i].x, .08, L[i].z); }); }
   meRing.visible = !!viewer; if (viewer) { meRing.position.set(viewer.x, .08, viewer.z); meRing.scale.setScalar(1.05); showAim(viewer, aimS); } else showAim(null, null);
-  U.uT.value = T0; for (const m of mist) { m.position.x += dt * m.userData.v; if (m.position.x > 34) m.position.x = -34; } if (V.ci && V.ci.ph !== 'podium') V.ci.post(rd); R3.render(scene, cam);
+  U.uT.value = T0; for (const m of mist) { m.position.x += dt * m.userData.v; if (m.position.x > 34) m.position.x = -34; } if (V.ci && V.ci.ph !== 'podium') V.ci.post(rd);
+  motes.material.uniforms.f.value.set(cam.position.x, cam.position.z - (ci ? 8 : 14)); back.position.set(V.fx + 9, 13, V.fz - 20); back.target.position.set(V.fx, 0, V.fz);
+  if (V.q) { lampL.sort((a, b) => hyp(a[0] - V.fx, a[1] - V.fz) - hyp(b[0] - V.fx, b[1] - V.fz)); LP.forEach((l, i) => { const p = lampL[i]; if (!p) { l.intensity = 0; return; } l.position.set(p[0], 2.3, p[1] + .25); l.intensity = 30 * [1, .55, .6, .7][M.map] * p[2] * clamp((25 - hyp(p[0] - V.fx, p[1] - V.fz)) / 5, 0, 1) * (1 + Math.sin(T0 * 9 + p[0] * 7) * .05 + Math.sin(T0 * 23 + p[1]) * .03); }); }
+  Post.render(R3, scene, cam, V.q, M.map);
 };
 
 // ---------- Menu: personagem no pedestal ----------
@@ -212,7 +230,10 @@ const stage = new X.Group(); menu.add(stage); let mm = null, mid = -1, lampM = n
   const q = X.mergeGeometries(g.flat(9)); Art.shade(q, .14, .8); const m = new X.Mesh(q, surf()); m.receiveShadow = m.castShadow = true; stage.add(m);
   const l = []; for (let i = 0; i < 420; i++) { const a = R() * TAU, r = 2.3 + R() * 9; l.push([Math.sin(a) * r, Math.cos(a) * r - 1]); } const t = new X.InstancedMesh(K.tuftG, tuftMat, l.length), o = new X.Object3D(); l.forEach((b, i) => { o.position.set(b[0], 0, b[1]); o.rotation.y = R() * 6; o.scale.setScalar(.8 + R()); o.updateMatrix(); t.setMatrixAt(i, o.matrix); }); t.receiveShadow = true; t.frustumCulled = false; stage.add(t);
   for (const [x, y, z, s] of [[3.1, 2.6, -.75, 3.4], [-2.9, 2.6, -2.15, 3.4], [-2.75, .35, 1.2, 1.5], [2.85, .3, 1.2, 1.3]]) { const p = new X.Sprite(glowM); p.position.set(x, y, z); p.scale.setScalar(s); stage.add(p); }
-  const moon = new X.Mesh(new X.CircleGeometry(3.6, 48), new X.MeshBasicMaterial({ color: '#e6e0c4', fog: false, toneMapped: false })); moon.position.set(-3.4, 9, -30); stage.add(moon); const halo = new X.Sprite(new X.SpriteMaterial({ map: World.glow, color: '#9fb0c0', opacity: .5, transparent: true, blending: X.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false })); halo.position.set(-3.4, 9, -29); halo.scale.setScalar(20); stage.add(halo);
+  const sky = (g, z, f, o) => { const m = new X.Mesh(g, new X.ShaderMaterial({ fog: false, depthWrite: false, uniforms: { nT: U.nT, t: U.uT }, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 u; uniform sampler2D nT; uniform float t;\n' + f + '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}', ...o })); m.position.set(0, 0, z); m.renderOrder = -5; m.frustumCulled = false; stage.add(m); return m; };
+  sky(new X.PlaneGeometry(150, 80), -40, 'void main(){ vec3 c = mix(vec3(.075, .11, .16), vec3(.010, .018, .045), smoothstep(.46, .85, u.y)); vec2 g = floor(u * vec2(300., 160.)), f = fract(u * vec2(300., 160.)) - .5; float h = fract(sin(dot(g, vec2(12.9, 78.2))) * 43758.); c += vec3(.8, .9, 1.) * step(.985, h) * smoothstep(.22, .0, length(f)) * (.4 + .6 * sin(t * 2. + h * 900.) * .5 + .3); gl_FragColor = vec4(c, 1.);').renderOrder = -7;
+  const moon = sky(new X.CircleGeometry(3.6, 64), -30, 'void main(){ vec2 q = u - .5; float r = length(q) * 2., n = texture2D(nT, u * .55 + .2).r, m = texture2D(nT, u * 1.7).r; vec3 c = vec3(.62, .58, .46) * (.62 + .5 * smoothstep(.3, .65, n) + .22 * (m - .5)); c *= 1. - .35 * smoothstep(.5, 1., r); gl_FragColor = vec4(c, 1.);'); moon.position.set(-3.4, 9, -30); moon.renderOrder = -6;
+  sky(new X.PlaneGeometry(90, 26), -28, 'void main(){ vec2 q = u * vec2(2.2, .8); float n = texture2D(nT, q * .5 + vec2(t * .002, 0.)).r * .65 + texture2D(nT, q * 1.4 - vec2(t * .003, 0.)).r * .35, a = smoothstep(.45, .8, n) * smoothstep(0., .3, u.y) * smoothstep(1., .7, u.y); vec2 d = (u - vec2(.462, .845)) * vec2(90., 26.); vec3 c = mix(vec3(.045, .06, .09), vec3(.42, .38, .30), exp(-dot(d, d) * .03) * smoothstep(.85, .5, n)); gl_FragColor = vec4(c, a * .8);', { transparent: true }).position.y = 0; const halo = new X.Sprite(new X.SpriteMaterial({ map: World.glow, color: '#9fb0c0', opacity: .5, transparent: true, blending: X.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false })); halo.position.set(-3.4, 9, -29); halo.scale.setScalar(26); stage.add(halo);
   const w1 = new X.PointLight('#ff9a3c', 26, 9, 1.8), w2 = new X.PointLight('#ff9a3c', 18, 8, 1.8), rim = new X.DirectionalLight('#86a8d8', 2.4); w1.position.set(3, 2.4, .2); w2.position.set(-3, 1.4, 1); rim.position.set(-4, 5, -7); stage.add(w1, w2, rim); lampM = [w1, w2];
   for (let i = 0; i < 7; i++) { const f = new X.Mesh(new X.PlaneGeometry(1, 1), mistM); f.position.set(R() * 16 - 8, .7, -2 - i * 1.3); f.scale.set(12, 3.2, 1); f.renderOrder = 3; stage.add(f); } }
 V.drawMenu = (dt, ch, sk = 0) => {
@@ -220,7 +241,7 @@ V.drawMenu = (dt, ch, sk = 0) => {
   if (ch !== mid) { if (mm) gone(mm); mm = model(DEF[ch], 1, false, sk); mm.sk0 = sk; mm.pop = 0; mid = ch; menu.add(mm.root); }
   mm.root.visible = true; menu.fog.near = 12; menu.fog.far = 34; mm.pop = Math.min(1, mm.pop + dt * 4); const T0 = now() / 1000, cy = (mm.show = (mm.show ?? 1.6) + dt) % 3.4; if (cy < .1 && !mm.hit) { mm.hit = 1; mm.cmb = (mm.cmb || 0) + 1; } if (cy > 1) mm.hit = 0; pose(mm, dt, cy > 2 ? 3.6 : 0, { u: clamp(cy / .5, 0, 1), shot: clamp(1 - (cy - .25) / .25, 0, 1), cmb: mm.cmb || 0 }); mm.root.position.y = .58 + Math.sin(mm.pop * Math.PI) * .5; mm.root.rotation.y = Math.sin(T0 * .7) * .5 + .1; 
   const asp = W0 / H0; mcam.aspect = asp; mcam.fov = 34; const tp = mm.d.top; camT = lerp(camT || tp, tp, Math.min(1, dt * 5)); mcam.position.set(0, 1.5 + camT * .35, (asp < .8 ? 2.3 : 1) * (6 + camT * 1.2)); mcam.lookAt(0, .6 + camT * .46, 0);
-  const lb = 0; mcam.setViewOffset(W0, H0, lb, asp < .8 ? H0 * .265 : H0 * .06, W0, H0); mcam.updateProjectionMatrix(); U.uT.value = T0; lampM[0].intensity = 26 + Math.sin(T0 * 11) * 2 + Math.sin(T0 * 27) * 1.5; lampM[1].intensity = 18 + Math.sin(T0 * 13 + 2) * 2; R3.render(menu, mcam);
+  const lb = 0; mcam.setViewOffset(W0, H0, lb, asp < .8 ? H0 * .265 : H0 * .06, W0, H0); mcam.updateProjectionMatrix(); U.uT.value = T0; lampM[0].intensity = 26 + Math.sin(T0 * 11) * 2 + Math.sin(T0 * 27) * 1.5; lampM[1].intensity = 18 + Math.sin(T0 * 13 + 2) * 2; Post.render(R3, menu, mcam, V.q, 4);
 };
 V.portraits = () => { // retratos dos 6 personagens para os botões
   const c = 160, sc = new X.Scene(), pc = new X.PerspectiveCamera(30, 1, .1, 30), l = light(sc); l.position.set(3, 5, 6); pc.position.set(.9, 2.2, 4.1); pc.lookAt(0, 1.62, 0);
@@ -229,8 +250,8 @@ V.portraits = () => { // retratos dos 6 personagens para os botões
     const k = document.createElement('canvas'); k.width = k.height = c; const x = k.getContext('2d'), im = x.createImageData(c, c); for (let y = 0; y < c; y++) im.data.set(buf.subarray((c - 1 - y) * c * 4, (c - y) * c * 4), y * c * 4); x.putImageData(im, 0, 0); out.push(k); }
   R3.setRenderTarget(null); return out;
 };
-V.kit = { sun, gas, scene, cam, menu, mcam, fm, model, gone, pose, burst, surf, bush: () => bushMat, menuDraw(d) { if (mm) mm.root.visible = false; menu.fog.near = d + 2; menu.fog.far = d + 26; U.uT.value = now() / 1000; lampM[0].intensity = 30; lampM[1].intensity = 24; R3.render(menu, mcam); } };
-V.resize();
+V.kit = { sun, gas, scene, cam, menu, mcam, fm, model, gone, pose, burst, surf, bush: () => bushMat, menuDraw(d) { if (mm) mm.root.visible = false; menu.fog.near = d + 2; menu.fog.far = d + 26; U.uT.value = now() / 1000; lampM[0].intensity = 30; lampM[1].intensity = 24; Post.render(R3, menu, mcam, V.q, 4); } };
+V.setQ(V.q);
 V.info = R3.info;
 }
 

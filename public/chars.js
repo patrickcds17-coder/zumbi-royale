@@ -1,6 +1,8 @@
 'use strict';
 // ---------- Escultura dos personagens ----------
 // Tudo nasce de três formas orgânicas: loft (seções empilhadas), tube (tubo curvo afinado) e ball (esfera deformada).
+const V = { low: false, q: 2 }; // q: qualidade gráfica (2 alta, 1 média, 0 leve)
+{ let k = null; try { k = localStorage.getItem('zr-gfx'); } catch (e) { } const weak = matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 8) < 4; V.auto = k === null; V.q = k === null ? (weak ? 1 : 2) : clamp(+k || 0, 0, 2); V.low = V.q === 0; }
 const Art = (() => {
 const X = THREE, col = new X.Color(), c2 = new X.Color(); let Q = 1; // Q: detalhe (horda usa menos)
 const BONE = ['b#a39a80', 'b#e0dac4'];
@@ -367,8 +369,8 @@ function joints(d) { const [hx, hy] = d.hip, [sx, sy] = d.sh, w = lerp(hy, sy, .
 const ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const tiny = g => { g.computeBoundingBox(); const b = g.boundingBox; return Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) < .042; };
 function build(d, lo) {
-  const key = lo ? 'l' : 'h', C0 = cache.get(d) || cache.set(d, {}).get(d); if (C0[key]) return C0[key];
-  Q = lo ? (HORDE.includes(d) ? .34 : .42) : 1; const J = joints(d), out = [];
+  const hi = V.q > 1, key = lo ? (hi ? 'm' : 'l') : 'h', C0 = cache.get(d) || cache.set(d, {}).get(d); if (C0[key]) return C0[key];
+  Q = lo ? (HORDE.includes(d) ? hi ? .46 : .34 : hi ? .68 : .42) : 1; const J = joints(d), out = [];
   const add = (l, off, A, B, y0, r, ax) => { for (const g of l.flat(9)) { if (lo && tiny(g)) continue; g.translate(...off); const P = g.attributes.position, n = P.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), b = g.userData.b; for (let i = 0; i < n; i++) { if (b !== undefined) { si[i * 4] = b; sw[i * 4] = 1; } else { const w = B === undefined ? 0 : ax ? ss(y0 + r, y0 - r, P.getZ(i)) : ss(y0 + r, y0 - r, P.getY(i)); si[i * 4] = A; si[i * 4 + 1] = B || 0; sw[i * 4] = 1 - w; sw[i * 4 + 1] = w; } } g.setAttribute('skinIndex', new X.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new X.BufferAttribute(sw, 4)); out.push(g); } };
   add(d.torso(d), [0, 0, 0], 1, 0, J.w, .16);
   const [y, z, s] = d.hd; add(sc(d.head(d), s), [0, y, z], 2);

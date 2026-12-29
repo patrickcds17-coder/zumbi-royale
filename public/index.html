@@ -66,12 +66,13 @@ select{width:100%;min-height:42px;border:3px solid var(--ink);border-radius:12px
 @media(max-width:760px),(max-aspect-ratio:1/1){#side{max-height:none;overflow:visible}#menu header .ico{padding:4px 9px;font-size:14px}}
 #info h2 small{display:block;font:800 13px Nunito,sans-serif;color:#d9dde2}
 #chars button.new{order:-1;position:relative}#chars button.new::after{content:'Novo';position:absolute;top:3px;left:3px;background:#ffd84a;color:#14171b;font:900 11px Nunito,sans-serif;padding:1px 6px;border-radius:7px}
+@media(max-width:480px){#menu header{gap:5px!important}#menu h1{flex:1 1 60%!important}#menu header .ico{font-size:12px;padding-left:7px;padding-right:7px}}
 </style></head>
 <body>
 <canvas id="gl"></canvas><canvas id="hud"></canvas>
 
 <div id="menu" hidden>
-  <header><h1>Zumbi Royale</h1><span id="tro"></span><button class="ico" id="bHelp">Como jogar</button><button class="ico" id="bFull" hidden>Tela cheia</button><button class="ico" id="bSnd">Som: sim</button><claude-share></claude-share></header>
+  <header><h1>Zumbi Royale</h1><span id="tro"></span><button class="ico" id="bHelp">Como jogar</button><button class="ico" id="bFull" hidden>Tela cheia</button><button class="ico" id="bGfx">Gráficos: auto</button><button class="ico" id="bSnd">Som: sim</button><claude-share></claude-share></header>
   <section id="info"></section>
   <section id="side">
     <div id="opts" class="card">
@@ -114,5 +115,5 @@ select{width:100%;min-height:42px;border:3px solid var(--ink);border-radius:12px
 <div id="toast" role="status" hidden></div>
 <div id="load"><h1 class="big" style="font-size:44px;color:var(--lime)">Zumbi Royale<br><small style="font-size:20px;color:#fff" id="ltxt">Acordando os mortos…</small></h1></div>
 <script>window.onerror=m=>{const t=document.getElementById('ltxt');if(t)t.textContent='Algo deu errado: '+m+'. Atualize a página ou tente outro navegador.'}</script>
-<script src="three.js"></script><script src="data.js"></script><script src="net.js"></script><script src="sim.js"></script><script src="prog.js"></script><script src="chars.js"></script><script src="rig.js"></script><script src="world.js"></script><script src="themes.js"></script><script src="cine.js"></script><script src="view.js"></script><script src="social.js"></script><script src="main.js"></script>
+<script src="three.js"></script><script src="data.js"></script><script src="net.js"></script><script src="sim.js"></script><script src="prog.js"></script><script src="chars.js"></script><script src="rig.js"></script><script src="world.js"></script><script src="themes.js"></script><script src="cine.js"></script><script src="post.js"></script><script src="view.js"></script><script src="social.js"></script><script src="main.js"></script>
 </body></html>

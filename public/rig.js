@@ -10,7 +10,17 @@ const nT = (() => { const n = 256, D = new Uint8Array(n * n * 4), R = rng(9), ta
     const wx = u + (vn(u * 8, v * 8, 8, 8, 9) - .5) * .06, wy = v + (vn(u * 8, v * 8, 8, 8, 10) - .5) * .06; let d1 = 9, d2 = 9; for (const q of pts) { let dx = Math.abs(wx - q[0]), dy = Math.abs(wy - q[1]); if (dx > .5) dx = 1 - dx; if (dy > .5) dy = 1 - dy; const d = Math.sqrt(dx * dx + dy * dy); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
     D[k] = clamp((f - .2) * 1.65, 0, 1) * 255; D[k + 1] = (vn(u * 128, v * 128, 128, 128, 20) * .6 + vn(u * 64, v * 64, 64, 64, 21) * .4) * 255; D[k + 2] = (vn(u * 64, v * 5, 64, 5, 30) * .6 + vn(u * 128, v * 9, 128, 9, 31) * .4) * 255; D[k + 3] = clamp(1 - (d2 - d1) / .012, 0, 1) * 255; }
   const t = new X.DataTexture(D, n, n); t.wrapS = t.wrapT = X.RepeatWrapping; t.magFilter = X.LinearFilter; t.minFilter = X.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; })();
-const U = { nT: { value: nT }, uT: { value: 0 }, uD: { value: 1 } };
+// materiais pintados (tools/texturas.py): RG relevo, B altura. Até a imagem chegar, tudo é liso
+const tA = (() => { const n = 512, D = new Uint8Array(n * n * 48), t = new X.DataArrayTexture(D, n, n, 12); D.fill(128); t.wrapS = t.wrapT = X.RepeatWrapping; t.magFilter = X.LinearFilter; t.minFilter = X.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = n; c.height = n; const x = c.getContext('2d', { willReadFrequently: true }); for (let i = 0; i < 12; i++) { x.drawImage(im, i % 4 * n, (i / 4 | 0) * n, n, n, 0, 0, n, n); D.set(x.getImageData(0, 0, n, n).data, i * n * n * 4); } t.needsUpdate = true; tA.ok = true; }; im.src = 'tex.webp'; return t; })();
+const U = { nT: { value: nT }, tA: { value: tA }, uT: { value: 0 }, uD: { value: 1 } };
+// luz do ambiente refletida nos materiais: céu, horizonte, chão e focos de luz de cada cenário
+const ENV = [{ s: '#22304e', h: '#7d8ea8', g: '#2e2a20', l: [['#dfe8ff', -2.2, .9, 9, .16], ['#ffa04a', .6, .12, 7, .2], ['#ffa04a', 2.7, .1, 5, .2]] }, { s: '#6f8f96', h: '#a9c4c4', g: '#3a4644', l: [['#eafcff', 0, 1.2, 9, .3], ['#eafcff', 2.1, 1.0, 7, .3], ['#ff6a5a', -1.6, .2, 3, .2]] }, { s: '#5a4a66', h: '#c4a4b0', g: '#4a3c3a', l: [['#ffe0f0', .4, 1.1, 8, .3], ['#ff5aa8', -1.7, .3, 5, .22], ['#4adcf0', 1.8, .3, 5, .22]] }, { s: '#26342e', h: '#6a8078', g: '#22281f', l: [['#d8ffa0', .3, 1.1, 6, .26], ['#a8e84a', -2, .1, 5, .2], ['#ffb85a', 2.2, .3, 4, .16]] }]; const envs = [];
+function env(R3, k) { if (envs[k]) return envs[k]; const e = ENV[k], w = 128, h = 64, D = new Float32Array(w * h * 4), a = new X.Color(e.s), b = new X.Color(e.h), g = new X.Color(e.g), c = new X.Color(), L = e.l.map(l => [new X.Color(l[0]), l[1], l[2], l[3], l[4]]);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const la = (j + .5) / h * Math.PI - Math.PI / 2, lo = (i + .5) / w * TAU - Math.PI; if (la > 0) c.lerpColors(b, a, Math.min(1, la * 1.5)); else c.lerpColors(b, g, Math.min(1, -la * 5)); const o = (j * w + i) * 4; for (const [q, x, y, p, r] of L) { const d = Math.sin(la) * Math.sin(y) + Math.cos(la) * Math.cos(y) * Math.cos(lo - x), z = Math.exp(-(1 - d) / (r * r) * 2) * p; c.r += q.r * z; c.g += q.g * z; c.b += q.b * z; } D[o] = c.r; D[o + 1] = c.g; D[o + 2] = c.b; D[o + 3] = 1; }
+  const t = new X.DataTexture(D, w, h, X.RGBAFormat, X.FloatType); t.mapping = X.EquirectangularReflectionMapping; t.magFilter = t.minFilter = X.LinearFilter; t.needsUpdate = true; const p = new X.PMREMGenerator(R3); envs[k] = p.fromEquirectangular(t).texture; p.dispose(); t.dispose(); return envs[k]; }
+// leva o relevo do espaço da peça para o da câmera, mesmo com o osso girado
+const OBJN = `vec3 objn(vec3 N, vec3 d){ vec3 px = dFdx(vO), py = dFdy(vO), qx = dFdx(-vViewPosition), qy = dFdy(-vViewPosition); float E = dot(px, px), F = dot(px, py), G = dot(py, py), D = max(E * G - F * F, 1e-14), u = dot(d, px), v = dot(d, py); vec3 t = qx * (G * u - F * v) / D + qy * (E * v - F * u) / D; float l = length(t); return normalize(N + t * min(1., 1.2 / max(l, 1e-4))); }`;
 const BUMP = `vec3 bmp(vec3 N, float h, float k){ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, N), b = cross(N, sx); float dt = dot(sx, a); vec3 g = sign(dt) * (dFdx(h) * a + dFdy(h) * b); return normalize(abs(dt) * N - k * g); }`;
 function surf(o = {}, char = 0, sk = 0) { // char: sombra em degraus, como nas ilustrações; sk: visual escolhido
   const m = new X.MeshStandardMaterial({ vertexColors: true, roughness: .8, metalness: 0, ...o });
@@ -21,38 +31,45 @@ function surf(o = {}, char = 0, sk = 0) { // char: sombra em degraus, como nas i
         vO = (instanceMatrix * vec4(position, 1.)).xyz;
       #endif
       if (mt.x > 9.5 && mt.x < 10.5) { float q = position.y * position.y * .05; transformed.x += sin(uT * 1.5 + vO.x * .9 + vO.z * .6) * q; transformed.z += cos(uT * 1.2 + vO.z * .8) * q * .7; }`);
-    s.fragmentShader = 'varying vec2 vMt; varying vec3 vO, vON; uniform sampler2D nT; uniform float uD, uC, uK; float mH, mR, mM, mG;\n' + s.fragmentShader.replace('void main() {', BUMP + '\nvoid main() {').replace('#include <color_fragment>', `#include <color_fragment>
-      vec3 bw = pow(abs(normalize(vON)), vec3(4.)); bw /= bw.x + bw.y + bw.z;
+    s.fragmentShader = 'varying vec2 vMt; varying vec3 vO, vON; uniform sampler2D nT; uniform sampler2DArray tA; uniform float uD, uC, uK; float mR, mM, mG, mS; vec3 mN;\n' + s.fragmentShader.replace('void main() {', OBJN + '\nvoid main() {').replace('#include <color_fragment>', `#include <color_fragment>
+      vec3 bw = pow(abs(normalize(vON)), vec3(5.)); bw /= bw.x + bw.y + bw.z;
       #define TR(k) (texture2D(nT, vO.zy * k) * bw.x + texture2D(nT, vO.xz * k) * bw.y + texture2D(nT, vO.xy * k) * bw.z)
-      vec4 A = TR(.33), B = TR(1.25); vec3 c = diffuseColor.rgb; float id = floor(vMt.x + .5); mH = 0.; mR = .85; mM = 0.; mG = 0.;
-      if (id < .5) { c *= .68 + .55 * B.r; c = mix(c, c * vec3(.55, .48, .42), smoothstep(.5, .8, A.r) * .8); mH = B.g * .5 + B.r; mR = .95; }
-      else if (id < 1.5) { c *= .8 + .4 * A.r; c = mix(c, c * vec3(.78, .55, .58), smoothstep(.5, .75, B.r) * .55); c *= 1. - .2 * smoothstep(.55, .8, B.g); mH = B.r * .8 + B.g * .35; mR = .55; }
-      else if (id < 2.5) { c *= .78 + .4 * B.r; c = mix(c, c * vec3(.5, .37, .22), smoothstep(.45, .8, A.r) * .75); c *= 1. - .55 * B.a * step(.5, A.r); mH = B.r * .8 - B.a * .5; mR = .65; }
-      else if (id < 3.5) { float ru = smoothstep(.57, .74, A.r * .55 + B.r * .45), sc = smoothstep(.62, .78, B.b); c = mix(c * (.72 + .45 * B.r) + sc * .1, vec3(.3, .115, .04) * (.5 + B.g), ru * .85); mH = B.r * .5 - sc * .3 + ru * B.g; mR = mix(.36, .95, ru); mM = mix(.45, 0., ru); }
-      else if (id < 4.5) { c *= .62 + .65 * B.r; c *= 1. - .4 * B.a; mH = B.r - B.a * .6 + B.g * .2; mR = .6; }
-      else if (id < 5.5) { c *= .55 + .9 * B.b; mH = B.b; mR = .7; }
+      vec4 A = TR(.33), B = TR(1.25); vec3 c = diffuseColor.rgb; float id = floor(vMt.x + .5); mR = .85; mM = 0.; mG = 0.; mS = 0.; mN = vec3(0.); float h = .5;
+      if (uD > .5 && (id < 5.5 || (id > 6.5 && id < 8.5) || id > 10.5)) { // relevo do material, projetado pelos três lados
+        float ly = id < 5.5 ? id : id < 8.5 ? id - 1. : 11., k = id < .5 ? .85 : id < 1.5 ? (uC > .5 ? .62 : .8) : id < 2.5 ? .8 : id < 3.5 ? .5 : id < 4.5 ? .95 : id < 5.5 ? .75 : id < 7.5 ? .42 : id < 8.5 ? .36 : .45;
+        vec3 a1 = texture(tA, vec3(vO.zy * k, ly)).xyz, a2 = texture(tA, vec3(vO.xz * k, ly)).xyz, a3 = texture(tA, vec3(vO.xy * k, ly)).xyz; h = a1.z * bw.x + a2.z * bw.y + a3.z * bw.z; a1 = a1 * 2. - 1.; a2 = a2 * 2. - 1.; a3 = a3 * 2. - 1.; mN = vec3(0., a1.y, a1.x) * bw.x + vec3(a2.x, 0., a2.y) * bw.y + vec3(a3.x, a3.y, 0.) * bw.z; }
+      float cv = smoothstep(.1, .6, h);
+      if (id < .5) { c *= .74 + .42 * h; c = mix(c, c * vec3(.5, .42, .36), smoothstep(.52, .8, A.r * .7 + B.r * .3) * .75); c = mix(c, c * 1.35 + .012, smoothstep(.62, .85, B.r) * .4); mN *= .8; mR = .92; }
+      else if (id < 1.5) { c *= .62 + .5 * cv; c = mix(c, c * vec3(1.12, .62, .6), smoothstep(.5, .78, B.r) * .5); c = mix(c, c * vec3(.62, .74, .9), smoothstep(.55, .8, A.g * .3 + A.r * .7) * .5); c = mix(c * vec3(.72, .5, .5), c, smoothstep(.02, .34, h)); mN *= .85; mR = mix(.62, .4, h); mS = 1.; }
+      else if (id < 2.5) { c *= .6 + .58 * cv; c = mix(c, c * vec3(.55, .38, .2), smoothstep(.45, .85, A.r) * .7); c = mix(c * vec3(.4, .27, .16), c, smoothstep(.04, .4, h)); mN *= .9; mR = .55; mS = .35; }
+      else if (id < 3.5) { float ru = smoothstep(.56, .72, A.r * .5 + B.r * .3 + h * .22), ed = smoothstep(.55, .85, h) * (1. - ru); c = mix(c * (.7 + .5 * h) + ed * .04, vec3(.33, .12, .035) * (.45 + B.g * .9), ru * .85); mN *= .75 + ru; mR = mix(.3 + .2 * (1. - h), .95, ru); mM = mix(.78, .05, ru); }
+      else if (id < 4.5) { c *= .55 + .62 * cv; c = mix(c, c * 1.5 + vec3(.02, .014, .008), smoothstep(.7, .95, h) * smoothstep(.45, .7, A.r) * .7); mN *= 1.; mR = mix(.75, .42, h); }
+      else if (id < 5.5) { c *= .42 + .95 * h; mN *= 1.1; mR = mix(.8, .42, h); }
       else if (id < 6.5) { mG = 1.; }
-      else if (id < 7.5) { c *= .5 + .9 * B.b; c *= .8 + .4 * A.r; mH = B.b * 1.2; mR = .9; }
-      else if (id < 8.5) { float ms = smoothstep(.25, .75, normalize(vON).y) * smoothstep(.42, .62, A.r); c *= .55 + .75 * A.r + .25 * (B.g - .5); c *= 1. - .5 * B.a * step(.4, A.g); c = mix(c, vec3(.1, .135, .04) * (.6 + B.g), ms * .8); mH = B.r * 1.5 - B.a * .6 + B.g * .5; mR = .92; }
-      else if (id < 9.5) { mR = .15; }
-      else if (id < 10.5) { c *= .6 + .8 * A.r; mR = .9; }
-      else { c *= .9 + .2 * A.r; mH = B.g * .12 + A.r * .2; mR = .52; }
+      else if (id < 7.5) { c *= .42 + .85 * h; c *= .78 + .44 * A.r; mN *= 1.1; mR = .82; }
+      else if (id < 8.5) { float ms = smoothstep(.2, .75, normalize(vON).y) * smoothstep(.42, .62, A.r); c *= .5 + .66 * h + .28 * (A.r - .5); c = mix(c, c * vec3(.62, .68, .5), smoothstep(.5, .8, B.r) * .6); c = mix(c, vec3(.1, .15, .035) * (.4 + 1.1 * B.g), ms * .85); mN *= 1.25; mR = .88; }
+      else if (id < 9.5) { float w = dot(c, vec3(.33)); c = mix(c, c * vec3(1., .5, .42), B.a * smoothstep(.3, .6, w) * .4 * uC); mR = .06; }
+      else if (id < 10.5) { c *= .5 + .95 * A.r; mR = .8; }
+      else { c *= .8 + .28 * h; c = mix(c, c * vec3(.6, .5, .4), smoothstep(.62, .85, A.r) * .5); mN *= .6; mR = mix(.55, .28, h); }
       if (uK > .5) { float l = dot(c, vec3(.3, .6, .1)); bool cloth = id < .5 || (id > 3.5 && id < 5.5) || (id > 6.5 && id < 7.5) || id > 10.5, metal = id > 2.5 && id < 3.5;
         if (uK < 1.5) { if (cloth) c = mix(c, l * vec3(.35, .95, 1.9) * 1.25, .85); else if (metal) c = mix(c, l * vec3(.75, 1.05, 1.35), .7); else if (id > .5 && id < 2.5) c = mix(c, l * vec3(.72, 1.02, 1.3), .5); }
         else if (uK < 2.5) { if (metal) { c = mix(c, (l + .1) * vec3(2.5, 1.5, .3), .92); mR = .3; mM = .35; } else if (cloth) c = mix(c, l * vec3(.62, .42, .3) + vec3(.03, .018, .0), .85); else if (id > 1.5 && id < 2.5) c = mix(c, l * vec3(1.35, 1., .5), .45); }
         else { c = mix(c, l * vec3(.95, .6, 1.9) * 1.1, id > 5.5 && id < 6.5 ? .2 : .72); mG = max(mG, .16); } }
       c *= mix(.26, 1., vMt.y); diffuseColor.rgb = c;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mM;')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (uD > .5) normal = bmp(normal, mH, .022);\nif (vMt.x > 9.5 && vMt.x < 10.5) normal = normalize((viewMatrix * vec4(normalize(vON).x * .5, .85, .4, 0.)).xyz);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (uD > .5) normal = objn(normal, mN);\nif (vMt.x > 9.5 && vMt.x < 10.5) normal = normalize((viewMatrix * vec4(normalize(vON).x * .5, .85, .4, 0.)).xyz);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mG * 1.5;')
       .replace('#include <opaque_fragment>', `float rm = pow(1. - max(dot(normalize(vViewPosition), normal), 0.), 3.); outgoingLight += (vec3(.3, .42, .62) * .3 + diffuseColor.rgb * .7) * rm * clamp(normal.y + .35, 0., 1.) * vMt.y * (1. - mG) * (vMt.x > 9.5 && vMt.x < 10.5 ? 0. : 1.);
- if (uC > .5 && mG < .9) { float A = dot(diffuseColor.rgb, vec3(.3, .59, .11)) + .015, I = dot(outgoingLight, vec3(.3, .59, .11)) / A, q = .34 + .42 * smoothstep(.62, .74, I) + .5 * smoothstep(1.25, 1.4, I); outgoingLight *= mix(1., q / max(I, .05), .66 * smoothstep(3., 1.8, I)); }
+ if (uC > .5 && mG < .9) { float A = dot(diffuseColor.rgb, vec3(.3, .59, .11)) + .015, I = dot(outgoingLight, vec3(.3, .59, .11)) / A, q = .34 + .42 * smoothstep(.62, .74, I) + .5 * smoothstep(1.25, 1.4, I); outgoingLight *= mix(1., q / max(I, .05), .2 * smoothstep(3., 1.8, I)); }
+ #if NUM_DIR_LIGHTS > 0
+ if (mS > 0.) { float w = dot(normal, directionalLights[0].direction), t = pow(max(0., dot(normalize(vViewPosition), -directionalLights[0].direction)), 3.); outgoingLight += diffuseColor.rgb * directionalLights[0].color * mS * uC * vMt.y * (vec3(.30, .075, .045) * smoothstep(-.45, .1, w) * (1. - smoothstep(.1, .55, w)) + vec3(.2, .09, .05) * t); }
+ #endif
 #include <opaque_fragment>`); }; m.customProgramCacheKey = () => 'surf'; return m; }
 const outline = (w, c = '#0c0a0e') => { const m = new X.MeshBasicMaterial({ color: c, side: X.BackSide }); m.onBeforeCompile = s => { s.vertexShader = 'attribute float ink;\n' + s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normal * ${w.toFixed(3)} * ink;`); }; m.customProgramCacheKey = () => 'ol' + w; return m; };
-const OL = outline(.016);
+const OL = outline(.0115, '#120d12');
 
 // ---------- Boneco articulado ----------
-const GLASS = new X.SphereGeometry(1, 26, 12, 0, TAU, 0, Math.PI / 2), GLM = new X.MeshStandardMaterial({ color: '#b48cf0', transparent: true, opacity: .26, roughness: .08, metalness: .1, depthWrite: false }); // cabine de vidro
+const GLASS = new X.SphereGeometry(1, 26, 12, 0, TAU, 0, Math.PI / 2), GLM = new X.MeshStandardMaterial({ color: '#b48cf0', transparent: true, opacity: .15, roughness: .05, metalness: .1, depthWrite: false }); // cabine de vidro
 function model(d, scale = 1, lo = true, look = 0) {
   const g = Art.build(d, lo), J = g.userData.J, mat = surf({}, 1, look), root = new X.Group(), B = J.p.map(() => new X.Bone());
   B.forEach((b, i) => { const p = J.p[i], q = J.par[i] < 0 ? [0, 0, 0] : J.p[J.par[i]]; b.position.set(p[0] - q[0], p[1] - q[1], p[2] - q[2]); (J.par[i] < 0 ? root : B[J.par[i]]).add(b); }); root.updateMatrixWorld(true);
@@ -116,5 +133,5 @@ function pose(m, dt, speed, o = {}) {
   m.flash = Math.max(0, m.flash - dt * 6); m.mat.emissive.setRGB(m.flash * .8, m.flash * .4, m.flash * .35);
   const q = 1 + m.flash * .08; m.root.scale.set(m.s * q, m.s / q, m.s * q);
 }
-return { surf, outline, OL, model, gone, pose, U, nT, BUMP };
+return { surf, outline, OL, model, gone, pose, U, nT, tA, env, BUMP };
 })();

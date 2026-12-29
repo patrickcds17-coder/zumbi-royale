@@ -2,7 +2,7 @@
 // Uso: npm install && npm start  ->  http://localhost:3000
 const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib'), { createHash } = require('crypto');
 const PORT = process.env.PORT || 3000, DIR = path.join(__dirname, 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.webp': 'image/webp' };
 const files = new Map();
 for (const name of fs.readdirSync(DIR)) {
   const type = TYPES[path.extname(name)]; if (!type) continue;

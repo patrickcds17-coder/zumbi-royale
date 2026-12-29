@@ -52,10 +52,12 @@ const outline = (w, c = '#0c0a0e') => { const m = new X.MeshBasicMaterial({ colo
 const OL = outline(.016);
 
 // ---------- Boneco articulado ----------
+const GLASS = new X.SphereGeometry(1, 26, 12, 0, TAU, 0, Math.PI / 2), GLM = new X.MeshStandardMaterial({ color: '#b48cf0', transparent: true, opacity: .26, roughness: .08, metalness: .1, depthWrite: false }); // cabine de vidro
 function model(d, scale = 1, lo = true, look = 0) {
   const g = Art.build(d, lo), J = g.userData.J, mat = surf({}, 1, look), root = new X.Group(), B = J.p.map(() => new X.Bone());
   B.forEach((b, i) => { const p = J.p[i], q = J.par[i] < 0 ? [0, 0, 0] : J.p[J.par[i]]; b.position.set(p[0] - q[0], p[1] - q[1], p[2] - q[2]); (J.par[i] < 0 ? root : B[J.par[i]]).add(b); }); root.updateMatrixWorld(true);
   const sk = new X.Skeleton(B), a = new X.SkinnedMesh(g, mat), o = new X.SkinnedMesh(g, OL), I = new X.Matrix4(); a.castShadow = true; for (const m of [a, o]) { m.frustumCulled = false; root.add(m); m.bind(sk, I); }
+  if (d.glass) { const [r, h, z] = d.glass, m = new X.Mesh(GLASS, GLM); m.scale.set(r, h, r); m.position.set(0, J.p[14] ? 2.5 - J.p[2][1] : 0, z - J.p[2][2]); m.renderOrder = 3; B[2].add(m); }
   root.scale.setScalar(scale); return { d, root, mat, sk, mesh: a, ink: o, ph: rnd(9), sp: 0, flash: 0, s: scale, B, hip: B[0], ch: B[1], hd: B[2], aL: B[3], eL: B[4], wL: B[5], aR: B[6], eR: B[7], wR: B[8], lL: B[9], kL: B[10], lR: B[11], kR: B[12], ex: B[13], ex2: B[14], hy: d.hip[1] };
 }
 const gone = m => { m.root.removeFromParent(); m.sk.dispose(); m.mat.dispose(); };
@@ -73,6 +75,10 @@ const ST = {
   stomp: { L: [-.1, -.3, -.55, 0], R: [-.1, .3, -.55, 0], lg: .13, st: .55, ro: .09, rt: .78, bo: 1.7 },
   waddle: { L: [0, -.45, -.5, 0], R: [-.4, .32, -1.05, 0], lg: .08, st: .55, ro: .15, bo: .7 },
   granny: { L: [-.7, .3, -.8, 0], R: [-.5, .1, -1.05, 0], st: .4, ro: .05, rt: 1.3, bo: .6 },
+  gunner: { L: [.25, -.42, -.75, .1], R: [.1, .4, -.85, .1], lg: .13, st: .7, ro: .07, bo: 1.3 },
+  diva: { L: [-.35, -.55, -.7, -.2], R: [-.25, .5, -.6, -.2], lg: .09, st: .75, ro: .09, rt: 1.05, hd: .06 },
+  mech: { L: [-.12, -.2, -.45, 0], R: [-.12, .24, -.5, 0], lg: .1, st: .5, ro: .1, rt: .62, bo: 1.9 },
+  stumble: { L: [-1.05, -.35, -.35, .7], R: [-.75, .3, -.5, .7], lg: .1, st: .75, ro: .2, rt: .9, bo: 1.6, hd: .2 },
   lanky: { L: [.05, -.22, -.25, 0], R: [-.45, .15, -1.1, 0], lg: .04, st: .75, ro: .09, rt: .85, bo: 1.4, hd: .14 },
 };
 function pose(m, dt, speed, o = {}) {
@@ -94,9 +100,13 @@ function pose(m, dt, speed, o = {}) {
     else if (at === 'bow') { G('L', -1.5 - lean, .08, -.05); G('R', -1.45 - lean, lerp(.15, .95, Math.min(1, u * 2.2)), lerp(-.6, -2.1, Math.min(1, u * 2.2))); turn = -.45; }
     else if (at === 'scream') { G('L', -.3, -1 - q * .4, -.7); G('R', .1, 1 + q * .4, -.7); hx = lerp(-.7, .15, e) - lean * .4; lean += lerp(-.4, .3, e); bob += Math.sin(u * 50) * .02; }
     else if (at === 'throw') { G('R', lerp(-2.9, -.7, e), .05, lerp(-1.2, -.15, e)); turn = lerp(.45, -.4, e); lean += lerp(-.2, .25, e); }
+    else if (at === 'laser') { const s = u < .3 ? u / .3 : 1; G('L', .75 * s, -.6, -.7); G('R', .75 * s, .6, -.7); lean += .22 * s; hx = -lean * .95 + (u > .3 ? Math.sin(u * 70) * .025 : -.12); lL -= .3; lR += .3; }
+    else if (at === 'whip') { G('R', -1.45 - lean, sd * lerp(.9, -.5, e), -.15, -.3); G('L', -.6, -.9, -.5); turn = sd * lerp(.9, -.9, e); hz -= sd * lerp(.35, -.35, e); lean += .1; }
+    else if (at === 'mech') { G('L', u < .3 ? lerp(-.2, .7, u / .3) : lerp(.7, -1.35 - lean, Math.min(1, (u - .3) / .22)), .12, u < .3 ? -1.4 : lerp(-1.4, -.1, Math.min(1, (u - .3) / .22))); G('R', -.5, .3, -.9); turn = u < .3 ? -.5 * u / .3 : lerp(-.5, .55, Math.min(1, (u - .3) / .22)); lean += .28 * e; lL -= .4 * q; }
     else if (at === 'fists') { const a = sd > 0 ? 'R' : 'L', b = sd > 0 ? 'L' : 'R'; G(a, lerp(-.6, -1.55 - lean, q), sd * -.1, lerp(-1.7, -.05, q)); G(b, -.7, -sd * .3, -1.8); turn = sd * -.55 * q; lean += .1; }
     else { m.aR.rotation.x += k * .22; m.eR.rotation.x -= k * .12; lean -= k * .1; }
   }
+  if (d.hair) { const k = o.spin ? 1.5 : 1; m.ex.scale.setScalar(k); }
   if (o.spin) { m.aL.rotation.set(0, 0, -1.4); m.eL.rotation.x = 0; m.aR.rotation.set(0, 0, 1.45); m.eR.rotation.x = -.1; if (at === 'sword') m.wR.rotation.x = .2; }
   m.ch.rotation.set(lean, turn, roll * .5); m.hip.rotation.set(0, -turn * .4, roll * .5); m.hd.rotation.set(hx, -turn * .6, hz - roll * .5);
   if (ape) { lL *= .72; lR *= .72; kL *= .68; kR *= .68; }

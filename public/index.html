@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <title>Zumbi Royale</title>
-<meta name="claude:search" content="Zumbi Royale: jogo 3D de battle royale sombrio em tempo real, visto de cima, no estilo arena brawler. De 1 a 10 pessoas em aparelhos diferentes entram na mesma sala com um código, escolhem um de treze lutadores (zumbis, esqueletos, um macaco e sobreviventes), cada um com ataque, super e dom próprios, e lutam até sobrar um, com horda de zumbis, gás que fecha e bots completando as vagas.">
+<meta name="claude:search" content="Zumbi Royale: jogo 3D de battle royale sombrio em tempo real, visto de cima, no estilo arena brawler. De 1 a 10 pessoas em aparelhos diferentes entram na mesma sala com um código, escolhem um de dezessete lutadores (zumbis, esqueletos, um macaco e sobreviventes), cada um com ataque, super e dom próprios, e lutam até sobrar um, com horda de zumbis, gás que fecha e bots completando as vagas.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#14171b"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Zumbi Royale">
 <link rel="manifest" href="app.webmanifest"><link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
@@ -64,6 +64,8 @@ select{width:100%;min-height:42px;border:3px solid var(--ink);border-radius:12px
 .cine #acts,.cine #emos,.cine #say2,.podium #acts{display:none}
 @media(max-height:520px) and (min-aspect-ratio:1/1){#side{align-self:start}#info .bd{display:none}#info p{line-height:1.2}#log{height:64px}.seg button,select{min-height:38px;font-size:14px}#tro{font-size:17px}#skins button{min-height:32px;font-size:11px}#prog{margin-top:5px;font-size:12px}#skins{margin-top:5px}#acts{top:78px}#talk,#emos{top:130px}}
 @media(max-width:760px),(max-aspect-ratio:1/1){#side{max-height:none;overflow:visible}#menu header .ico{padding:4px 9px;font-size:14px}}
+#info h2 small{display:block;font:800 13px Nunito,sans-serif;color:#d9dde2}
+#chars button.new{order:-1;position:relative}#chars button.new::after{content:'Novo';position:absolute;top:3px;left:3px;background:#ffd84a;color:#14171b;font:900 11px Nunito,sans-serif;padding:1px 6px;border-radius:7px}
 </style></head>
 <body>
 <canvas id="gl"></canvas><canvas id="hud"></canvas>

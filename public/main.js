@@ -13,7 +13,7 @@ const nick = () => ($('nick').value.trim() || 'Zumbi').slice(0, 12);
 function pickChar(i) {
   ch = i; LS.set('fighter', CH[i].short); const c = CH[i]; [...$('chars').children].forEach((b, k) => b.setAttribute('aria-pressed', k === i));
   const bar = (n, v, k) => `<span>${n}</span><i><b style="width:${v * 100}%;background:${k}"></b></i>`, dps = c => c.atk.n * c.atk.d * c.vig / c.re, top = Math.max(...CH.map(dps));
-  $('info').innerHTML = `<h2 style="color:${c.color}">${c.name}</h2><p class="bd">${Art.DEF[ch].build}, ${(Art.DEF[ch].cm / 100).toFixed(2).replace(".", ",")} m</p><p><b>Ataque</b> ${c.role}</p><p><b>Super</b> ${c.sup}</p><p><b>Dom</b> ${c.gift}</p><div class="st">${bar('Vida', c.hp / 5700, '#8dff5a')}${bar('Força', dps(c) / top, '#ff7a5c')}${bar('Vigor', c.vig / 1.3, '#ffc629')}${bar('Veloc.', (c.spd - 4.3) / 2.7, '#7fe6ff')}${bar('Alcance', c.atk.rg / 18, '#c9a8ff')}</div>`;
+  $('info').innerHTML = `<h2 style="color:${c.color}">${c.name}${c.title ? `<small>${c.title}</small>` : ''}</h2><p class="bd">${Art.DEF[ch].build}, ${(Art.DEF[ch].cm / 100).toFixed(2).replace(".", ",")} m</p><p><b>Ataque</b> ${c.role}</p><p><b>Super</b> ${c.sup}</p><p><b>Dom</b> ${c.gift}</p><div class="st">${bar('Vida', c.hp / 5700, '#8dff5a')}${bar('Força', dps(c) / top, '#ff7a5c')}${bar('Vigor', c.vig / 1.3, '#ffc629')}${bar('Veloc.', (c.spd - 4.3) / 2.7, '#7fe6ff')}${bar('Alcance', c.atk.rg / 18, '#c9a8ff')}</div>`;
   drawProg(); if (Net.code) Net.set({ c: i, s: Prog.skin(i) });
 }
 function drawProg() {
@@ -151,7 +151,7 @@ function control(f, dt) { // move o meu lutador neste aparelho; devolve a mira p
   let x = 0, z = 0, A = null; const K = (...c) => c.some(k => keys.has(k));
   if (K('KeyA', 'ArrowLeft')) x--; if (K('KeyD', 'ArrowRight')) x++; if (K('KeyW', 'ArrowUp')) z--; if (K('KeyS', 'ArrowDown')) z++;
   for (const s of sticks.values()) { if (s.k === 'mv') { const d = hyp(s.x - s.ox, s.y - s.oy); if (d > s.R * .14) { const k = Math.min(1, d / (s.R * .75)) / d; x = (s.x - s.ox) * k; z = (s.y - s.oy) * k; } } else if (s.drag && hyp(s.x - s.ox, s.y - s.oy) >= s.R * .3) A = stickAim(f, s); }
-  const l = hyp(x, z); if (l > 1) { x /= l; z /= l; }
+  const l = hyp(x, z); if (l > 1) { x /= l; z /= l; } if (f.conf > S.t) { x = -x; z = -z; }
   if (S.t >= 0 && f.stun < S.t) { if (l > .05) { const v = speed(f); slide(f, x * v * dt, z * v * dt, F_R); f.a = Math.atan2(x, z); }
     if (!useTouch) { const p = V.ground(mouse.x, mouse.y); if (p) { const a = Math.atan2(p[0] - f.x, p[1] - f.z), dist = hyp(p[0] - f.x, p[1] - f.z), sup = mouse.sup && f.sup >= 100; if (mouse.sup) { if (sup) tryFire(f, true, a, dist); mouse.sup = false; } else if (mouse.down) tryFire(f, false, a, dist); if (!touch) A = { a, dist, sup: false }; if (l < .05 && !touch) f.a = a; } } }
   return A;
@@ -236,7 +236,7 @@ function frame() {
 // aba escondida: segue publicando devagar em vez de congelar
 setInterval(() => { if (document.hidden && Net.code && now() - last > 200) { const t = now(), dt = Math.min(1, (t - last) / 1000); last = t; tick(dt, false); } }, 250);
 
-V.portraits().forEach((c, i) => { const b = document.createElement('button'), s = document.createElement('span'); b.style.background = CH[i].color; s.textContent = CH[i].short; b.append(c, s); b.setAttribute('aria-label', CH[i].name); b.onclick = () => { Snd.init(); Snd.play('ui'); pickChar(i); }; $('chars').append(b); });
+V.portraits().forEach((c, i) => { const b = document.createElement('button'), s = document.createElement('span'); b.style.background = CH[i].color; s.textContent = CH[i].short; b.append(c, s); if (CH[i].title) { b.className = 'new'; } b.setAttribute('aria-label', CH[i].name + (CH[i].title ? ', novo' : '')); b.onclick = () => { Snd.init(); Snd.play('ui'); pickChar(i); }; $('chars').append(b); });
 setOpt(opt.m, opt.p); pickChar(ch); $('chars').children[ch].scrollIntoView({ block: 'nearest', inline: 'center' }); show('menu'); $('load').remove(); if (!LS.get('help')) $('help').hidden = false;
 netText(); requestAnimationFrame(frame); Net.init();
 window.ZR = { S, M, Net, my, tick, get isHost() { return isHost; }, get P() { return P; }, autoAim, CH, opt, group, lobby, teamsOf, setOpt, quick, get screen() { return screen; } };

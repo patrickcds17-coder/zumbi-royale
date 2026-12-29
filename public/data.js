@@ -43,7 +43,7 @@ const CH = [
   { name: 'Bia Faísca', short: 'Bia', vig: 1.1, gift: 'Mochila cheia: recarrega mais rápido', kind: 'Sobrevivente', role: 'Rajada de pregos', sup: 'Chuva de pregos: 12 tiros longos', color: '#ff7a3d', hp: 3050, spd: 5.9, re: 1.4, cd: .5,
     atk: { n: 5, spread: .05, sp: 24, rg: 14, d: 260, r: .24, gap: .07, vis: 'nail' },
     sp: { n: 12, spread: .14, sp: 28, rg: 17, d: 290, r: .3, gap: .05, pierce: 1, vis: 'nail' } },
-  { name: 'Tonhão', short: 'Tonhão', vig: 0.9, gift: 'Casca grossa: a maior vida do jogo', kind: 'Zumbi', fist: 1, role: 'Soco pesado de perto', sup: 'Terremoto: dano e atordoa em volta', color: '#4fb8c9', hp: 5700, spd: 5.8, re: 1.1, cd: .35,
+  { name: 'Tonhão', short: 'Tonhão', vig: 0.9, gift: 'Casca grossa: a maior vida do jogo', kind: 'Zumbi', fist: 1, role: 'Soco pesado de perto', sup: 'Pisão: dano e atordoa em volta', color: '#4fb8c9', hp: 5700, spd: 5.8, re: 1.1, cd: .35,
     atk: { n: 3, spread: .7, sp: 17, rg: 4.6, d: 410, r: .65, pierce: 1, vis: 'fist' },
     sp: { fx: 'slam', rg: 5, d: 1260, r: 5 } },
   { name: 'Gosma', short: 'Gosma', vig: 1, gift: 'Ácido fica no chão e queima quem pisa', kind: 'Zumbi', role: 'Arremessa ácido por cima do muro', sup: 'Pântano: poça gigante', color: '#c9e335', hp: 3300, spd: 5.8, re: 1.7, cd: .55,
@@ -55,9 +55,22 @@ const CH = [
   { name: 'Pipoco', short: 'Pipoco', vig: 0.9, gift: 'Olho de abóbora: o tiro mais longo', kind: 'Esqueleto', role: 'Tiro único de longe', sup: 'Foguete de abóbora: explosão enorme', color: '#ffc629', hp: 3200, spd: 6.0, re: 1.9, cd: .6,
     atk: { n: 1, spread: 0, sp: 32, rg: 18, d: 1520, r: .28, vis: 'candy' },
     sp: { n: 1, spread: 0, sp: 22, rg: 20, d: 2420, r: .6, ex: 3.4, vis: 'pumpkin' } },
+  { name: 'Cyclo', short: 'Cyclo', title: 'O Olho da Morte', vig: 1, kind: 'Zumbi', role: 'Laser ocular: acerta na hora, em linha reta', sup: 'Visão destruidora: laser que atravessa todos', gift: 'Olho clínico: de longe, dói até 35% mais', pas: 'sniper', color: '#ff3b4e', hp: 3700, spd: 5.9, re: 1.4, cd: .45,
+    atk: { beam: 1, n: 1, rg: 15, d: 1080, r: .22, wait: .1, vis: 'laser' },
+    sp: { beam: 5, pierce: 1, hold: 1, rg: 19, d: 560, r: .75, wait: .4, vis: 'laser' } },
+  { name: 'Medusa', short: 'Medusa', title: 'A Rainha dos Cabelos', vig: 1.05, kind: 'Zumbi', role: 'Chicote de cabelo com alcance de sobra', sup: 'Furacão: gira, corta e puxa os inimigos', gift: 'Cabelo vivo: cada chicotada prende o passo', color: '#b43cff', hp: 4500, spd: 6.2, re: 1.15, cd: .4,
+    atk: { arc: 1.7, n: 1, rg: 5, d: 860, r: .4, slow: .8, vis: 'whip' },
+    sp: { fx: 'spin', t: 2.6, rg: 5, d: 330, r: 4.2, pull: 1.3, bc: 1 } },
+  { name: 'Tankz', short: 'Tankz', title: 'O Robô Possuído', vig: .9, kind: 'Robô', role: 'Soco mecânico que acerta uma área', sup: 'Terremoto: salta, racha o chão e arremessa', gift: 'Blindagem: 15% menos dano e ninguém o empurra', pas: 'heavy', color: '#ff9d2e', hp: 5600, spd: 5.4, re: 1.3, cd: .5,
+    atk: { arc: 2, smash: 1.9, n: 1, rg: 4.5, d: 1120, r: .4, knock: .5, vis: 'mech' },
+    sp: { fx: 'dash', dash: 1, rg: 7, d: 1250, r: 4.8, knock: 5, bc: 4 } },
+  { name: 'Zombryer', short: 'Zombryer', title: 'O Azarão Divertido', vig: 1.05, kind: 'Zumbi', role: 'Tropeça e joga tijolo, lata ou tábua', sup: 'Sorte grande: cai e atordoa todos em volta', gift: 'Azar sempre: cura, corre ou confunde. Com pouca vida, ganha escudo', pas: 'luck', color: '#a6e22e', hp: 3650, spd: 5.8, re: 1.4, cd: .5,
+    atk: { n: 1, spread: 0, sp: 18, rg: 10, d: 810, r: .45, step: .7, vis: 'brick', rand: [{ vis: 'brick', d: 900, stun: .25 }, { vis: 'can', sp: 25, rg: 12, d: 700, r: .35, ex: 1.6 }, { vis: 'plank', d: 750, r: .8, pierce: 1 }] },
+    sp: { fx: 'luck', t: .75, rg: 4.8, d: 900, r: 4.8, stun: 1.2, bc: 0 } },
 ];
+for (const c of CH) c.atk.rand = c.atk.rand?.map(o => ({ ...c.atk, rand: null, ...o }));
 // corpo maior é mais fácil de acertar; corpo menor escapa mais
-[1, .85, 1.15, 1.05, .95, 1.3, 1, .85, .9, 1.35, 1.25, .8, .9].forEach((v, i) => CH[i].sz = v);
+[1, .85, 1.15, 1.05, .95, 1.3, 1, .85, .9, 1.35, 1.25, .8, .9, .95, .95, 1.4, .95].forEach((v, i) => CH[i].sz = v);
 const SUPER_NEED = 3600;              // dano causado para encher o super
 const BOTS = ['Mordida', 'Tripinha', 'Cadavérico', 'Sepulcro', 'Dedinho', 'Vovô Pó', 'Catacumba', 'Lázaro', 'Verminho', 'Caveirinha', 'Múmio', 'Fedorento', 'Defuntão', 'Ossada'];
 const ZT = [ // zumbis da horda: 0 comum, 1 corredor, 2 gigante

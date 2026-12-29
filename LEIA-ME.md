@@ -3,6 +3,7 @@
 Battle royale 3D de zumbis para jogar no navegador, sozinho com bots ou com amigos em salas.
 
 ## O que tem
+- 17 lutadores, cada um com ataque, super, dom e comemoração próprios (os mais novos: Cyclo, Medusa, Tankz e Zombryer).
 - Solo (10), duplas (5 times) e trios (4 times). Em equipe, quem cai volta em 12 s se alguém do time estiver de pé.
 - Partida rápida com desconhecidos (salas públicas) e salas com código para amigos.
 - Quatro mapas: cemitério, hospital, shopping e esgoto.

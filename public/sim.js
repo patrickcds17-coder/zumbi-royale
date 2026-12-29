@@ -11,7 +11,7 @@ const live = f => !f.dn && (f.pl === 0 || (S.ph === 2 && f.pl === 1));
 const maxHp = f => CH[f.ch].hp + f.br * BRAIN_HP;
 const power = f => (1 + f.br * BRAIN_DMG) * (CH[f.ch].pas === 'rage' && f.hp < maxHp(f) * .4 ? 1.3 : 1);
 const active = (f, fx) => f.bfx === fx && f.buf > S.t;
-const speed = f => CH[f.ch].spd * (f.slow > S.t ? .6 : 1) * (active(f, 'spin') ? 1.15 : 1) * (CH[f.ch].pas === 'bush' && inBush(f.x, f.z) ? 1.3 : 1);
+const speed = f => CH[f.ch].spd * (f.slow > S.t ? .6 : 1) * (active(f, 'spin') ? 1.15 : active(f, 'beam') ? .35 : active(f, 'luck') ? 0 : 1) * (f.hst > S.t ? 1.3 : 1) * (CH[f.ch].pas === 'bush' && inBush(f.x, f.z) ? 1.3 : 1);
 const foeZ = f => [...S.z.values()].filter(z => !mate(z.o, f.i));
 const nAlive = () => S.f.reduce((n, f) => n + (f.pl === 0), 0);
 const nTeams = () => new Set(S.f.filter(f => !f.pl).map(f => team(f.i))).size;
@@ -98,18 +98,22 @@ function applyEv(e) {
     case 'h': FX.hit(e[2], e[3], e[4], e[5]); break;
     case 'k': if (S.f[e[2]]?.pl !== 1) S.kill = { v: e[2], by: e[3], t: S.t }; FX.kill(e[2], e[3]); break;
     case 'r': if (f) { FX.boom(f.x, f.z, 2.4, 2); if (e[2] === S.me) FX.toast('Teimoso! Você voltou à vida.'); } break;
+    case 'v': if (f && !f.dash && (e[2] === S.me ? !f.bot || isHost : isHost && f.bot)) f.step = { vx: e[3] / 2.5, vz: e[4] / 2.5, t: .25 }; break;
+    case 'l': if (f) { if (e[3] === 0 || e[3] === 3) f.hst = S.t + 2.5; if (e[3] === 3) f.shT = S.t + 3; if (e[3] === 2) f.conf = S.t + 1.8; FX.luck(f, e[3]); } break;
     case 'x': FX.boom(e[2] / 10, e[3] / 10, e[4] / 10, e[5]); break;
   }
 }
 
 // ---------- Tiros (rodam em todos; só o host causa dano) ----------
 function fire(f, sup, x, z, a, dist) {
-  const c = CH[f.ch], w = sup ? c.sp : c.atk;
+  const c = CH[f.ch]; let w = sup ? c.sp : c.atk;
   f.cmb = now() - (f.shot || 0) < 1600 ? f.cmb + 1 : 1; const big = w.combo && f.cmb % 3 === 0;
   if (S.ph === 1) shots.push({ t: S.t, i: f.i, sup: sup ? 1 : 0, x, z, a, d: dist });
   f.shot = now(); f.sup1 = !!sup; f.face = a; f.rev = S.t + 1; FX.fire(f, sup);
   if (w.fx) {
     if (w.t) { f.buf = S.t + w.t; f.bfx = w.fx; f.spinT = 0; }
+    if (w.fx === 'luck') for (let i = 0; i < 9; i++) { const A = i * .7 + a; P.push({ by: f.i, w: { vis: ['burger', 'flask', 'medkit', 'can', 'brick'][i % 5], lob: 1, sp: 7, d: 0, r: .3 }, x, z, a: A, dx: Math.sin(A), dz: Math.cos(A), wait: 0, trav: 0, max: 2.6 + i % 3, hit: null, pow: 0, s: i }); }
+    if (isHost && S.ph === 1 && c.pas === 'luck') luck(f);
     if (w.fx === 'vanish') { f.rev = 0; FX.boom(x, z, w.r, 1); }
     if (w.fx === 'dash' || w.dash) { const L = clamp(dist, 3, w.rg), T0 = w.low ? .55 : .42; f.dash = { vx: Math.sin(a) * L / T0, vz: Math.cos(a) * L / T0, t: T0, T: T0 }; }
     else if (w.fx !== 'spin') {
@@ -119,8 +123,11 @@ function fire(f, sup, x, z, a, dist) {
     }
     return;
   }
+  if (w.beam) { if (w.hold) { f.buf = S.t + w.hold; f.bfx = 'beam'; } P.push({ by: f.i, w, x, z, a, wait: w.wait, left: w.beam, pow: power(f) }); return; }
+  if (isHost && S.ph === 1 && c.pas === 'luck') luck(f);
   if (w.step) f.step = { vx: Math.sin(a) * w.step / .12, vz: Math.cos(a) * w.step / .12, t: .12 };
   if (w.arc) { P.push({ by: f.i, w, arc: big ? TAU : w.arc, x, z, a, wait: .08, pow: power(f) * (big ? 1.4 : 1) }); return; }
+  if (w.rand) w = w.rand[Math.abs(r10(x) * 7 + r10(z) * 13 + Math.round(a * 50) * 3) % w.rand.length]; // mesmo sorteio em todos os aparelhos
   for (let i = 0; i < w.n; i++) {
     if (w.scat) { const k = w.scat * Math.sqrt(i / w.n), D = clamp(dist, 1.5, w.rg), tx = Math.sin(a) * D + Math.sin(i * 2.4) * k, tz = Math.cos(a) * D + Math.cos(i * 2.4) * k, A = Math.atan2(tx, tz); P.push({ by: f.i, w, x, z, a: A, dx: Math.sin(A), dz: Math.cos(A), wait: w.gap * i, trav: 0, max: Math.max(1, hyp(tx, tz)), hit: null, pow: power(f), sup, s: 0 }); continue; }
     const ang = a + (w.n > 1 ? (w.gap ? Math.sin(i * 2.4) * w.spread / 2 : (i / (w.n - 1) - .5) * w.spread) : 0);
@@ -131,6 +138,7 @@ function stepProj(dt) {
   for (let i = P.length - 1; i >= 0; i--) {
     const p = P[i], w = p.w; if (p.wait > 0) { p.wait -= dt; continue; }
     if (p.arc) { P.splice(i, 1); swing(p); continue; }
+    if (w.beam) { if (beam(p)) P.splice(i, 1); else p.wait = .1; continue; }
     let left = w.sp * dt, end = false;
     while (left > 0 && !end) {
       const s = Math.min(left, .45); left -= s; p.x += p.dx * s; p.z += p.dz * s; p.trav += s;
@@ -154,10 +162,31 @@ function stepProj(dt) {
     }
   }
 }
+// laser: acerta na hora tudo que estiver na linha (ou só o primeiro); devolve true quando acaba
+function beam(p) {
+  const f = S.f[p.by], w = p.w; if (f.pl && S.ph === 1) return true; const sx = Math.sin(p.a), sz = Math.cos(p.a); let L = .5; while (L < w.rg && !shotWall(f.x + sx * L, f.z + sz * L)) L += .25;
+  const T = [], see = (k, id, x, z, r) => { const X = x - f.x, Z = z - f.z, d = X * sx + Z * sz; if (d > 0 && d - r < L && Math.abs(X * sz - Z * sx) < r + w.r) T.push([d, k, id]); };
+  for (const o of S.f) if (!mate(o.i, p.by) && (o.pl === 0 || o.rp === 1)) see(0, o.i, o.x, o.z, F_R * CH[o.ch].sz);
+  for (const o of S.z.values()) if (!mate(o.o, p.by)) see(1, o.id, o.x, o.z, ZT[o.ty].r);
+  M.crates.forEach((c, i) => { if (M.alive[i]) see(2, i, c[0], c[1], .9); });
+  T.sort((a, b) => a[0] - b[0]); if (!w.pierce && T.length) { T.length = 1; L = Math.min(L, T[0][0]); }
+  FX.beam(f, p.a, L, w); if (isHost) for (const [d, k, id] of T) hurt(k, id, w.d * p.pow * (CH[f.ch].pas === 'sniper' ? 1 + .35 * Math.min(1, d / w.rg) : 1), p.by);
+  return --p.left <= 0;
+}
+function knock(k, id, x, z, pow) { // só host. pow > 0 empurra, < 0 puxa; quem anda é o aparelho do dono
+  const o = k ? S.z.get(id) : S.f[id]; if (!o || o.pl) return; const dx = o.x - x, dz = o.z - z, l = hyp(dx, dz) || 1, D = pow < 0 ? -Math.min(-pow, Math.max(0, l - 1.5)) : pow; if (Math.abs(D) < .1) return;
+  if (k) { const q = D * (o.ty === 2 ? .3 : 1) / 6 / l; for (let i = 0; i < 6; i++) slide(o, dx * q, dz * q, Math.min(ZT[o.ty].r, .9)); }
+  else if (CH[o.ch].pas !== 'heavy' && !active(o, 'guard') && !active(o, 'revive')) ev(['v', id, r10(dx / l * D), r10(dz / l * D)]);
+}
+function push(x, z, r, by, pow) { for (const f of S.f) if (!f.pl && !mate(f.i, by) && hyp(f.x - x, f.z - z) < r) knock(0, f.i, x, z, pow); for (const q of [...S.z.values()]) if (!mate(q.o ?? -1, by) && hyp(q.x - x, q.z - z) < r) knock(1, q.id, x, z, pow); }
+function luck(f) { // Azar Sempre: às vezes corre, cura ou confunde quem está perto
+  if (Math.random() > .24) return; const k = Math.random() * 3 | 0, T = S.f.filter(o => !o.pl && !mate(o.i, f.i) && hyp(o.x - f.x, o.z - f.z) < 6);
+  if (k === 2 && T.length) for (const o of T) ev(['l', o.i, 2]); else if (k) { f.hp = Math.min(maxHp(f), f.hp + 500); ev(['l', f.i, 1]); } else ev(['l', f.i, 0]);
+}
 function swing(p) { // golpe corpo a corpo: tudo dentro do arco
-  const f = S.f[p.by], w = p.w; if (f.pl && S.ph === 1) return; FX.slash(f, p.a, w, p.arc);
-  if (!isHost) return; const inArc = (x, z, r) => { const d = hyp(x - f.x, z - f.z); return d < w.rg + r && (d < 1.2 || Math.abs(angDiff(p.a, Math.atan2(x - f.x, z - f.z))) < p.arc / 2 + r / d) && sight(f.x, f.z, x, z); };
-  const go = (k, id) => { hurt(k, id, w.d * p.pow, p.by); status(k, id, w, p.by); };
+  const f = S.f[p.by], w = p.w; if (f.pl && S.ph === 1) return; FX.slash(f, p.a, w, p.arc); const sm = w.smash, cx = f.x + Math.sin(p.a) * (w.rg - sm), cz = f.z + Math.cos(p.a) * (w.rg - sm);
+  if (!isHost) return; const inArc = (x, z, r) => { if (sm) return (hyp(x - cx, z - cz) < sm + r || hyp(x - f.x, z - f.z) < 1.4 + r) && sight(f.x, f.z, x, z); const d = hyp(x - f.x, z - f.z); return d < w.rg + r && (d < 1.2 || Math.abs(angDiff(p.a, Math.atan2(x - f.x, z - f.z))) < p.arc / 2 + r / d) && sight(f.x, f.z, x, z); };
+  const go = (k, id) => { hurt(k, id, w.d * p.pow, p.by); status(k, id, w, p.by); if (w.knock && k < 2) knock(k, id, f.x, f.z, w.knock); };
   for (const o of S.f) if (!mate(o.i, p.by) && !o.pl && inArc(o.x, o.z, F_R * CH[o.ch].sz)) go(0, o.i);
   for (const o of [...S.z.values()]) if (!mate(o.o, p.by) && inArc(o.x, o.z, ZT[o.ty].r)) go(1, o.id);
   M.crates.forEach((c, i) => { if (M.alive[i] && inArc(c[0], c[1], .9)) go(2, i); });
@@ -166,7 +195,7 @@ function swing(p) { // golpe corpo a corpo: tudo dentro do arco
 function puddle(x, z, u, by, pow, fire) { S.d.push({ id: nid++, x, z, r: u.r, end: S.t + u.t, by, d: u.d * pow, next: S.t + .5, fire }); if (S.d.length > 16) S.d.shift(); }
 function status(k, id, w, by) { // queimar e deixar lento (só host)
   const o = k === 0 ? S.f[id] : k === 1 ? S.z.get(id) : null; if (!o || o.pl) return;
-  if (w.burn) o.burn = { end: S.t + w.burn, by, next: S.t + .5 }; if (w.slow) o.slow = S.t + w.slow;
+  if (w.burn) o.burn = { end: S.t + w.burn, by, next: S.t + .5 }; if (w.slow) o.slow = S.t + w.slow; if (w.stun) o.stun = S.t + w.stun;
 }
 function burnTick(o, k, id) { const b = o.burn; if (!b) return; if (S.t >= b.next) { b.next += .5; hurt(k, id, 110, b.by); } if (S.t > b.end) o.burn = null; }
 function area(x, z, r, d, by, stun, w) {
@@ -180,12 +209,13 @@ function hurt(k, id, d, by) { // só host. by: -1 gás, -2 horda, >=0 lutador
   if (k === 0 && src?.bot) d *= S.f[id]?.bot ? .55 : .7; // bots pegam leve: partidas mais longas
   const key = k + ':' + id + ':' + by; let o;
   if (k === 0) { o = S.f[id]; if (!o || o.pl || S.t < 0) return;
-    if (by !== -1) { if (CH[o.ch].pas === 'armor') d *= .85; if (active(o, 'guard')) d *= .15; if (active(o, 'revive')) return; } o.hurt = S.t; o.rev = Math.max(o.rev, S.t + .6); }
+    if (by !== -1) { if (CH[o.ch].pas === 'armor') d *= .85; if (CH[o.ch].pas === 'heavy') d *= .85; if (o.shT > S.t && o.sh > 0) { const q = Math.min(o.sh, d); o.sh -= q; d -= q; if (!d) return; } if (active(o, 'guard')) d *= .15; if (active(o, 'revive')) return; } o.hurt = S.t; o.rev = Math.max(o.rev, S.t + .6); }
   else if (k === 1) { o = S.z.get(id); if (!o) return; o.ang = by; }
   else { if (!M.alive[id]) return; o = (hostT.ch ||= {})[id] ||= { hp: CRATE_HP }; }
   hits.set(key, (hits.get(key) || 0) + d); o.hp -= d;
   if (src && k < 2 && src.pl === 0) src.sup = Math.min(100, src.sup + d / SUPER_NEED * 100 * (k ? .5 : 1));
   if (src && k < 2 && !src.pl && CH[src.ch].pas === 'leech') src.hp = Math.min(maxHp(src), src.hp + d * .15);
+  if (k === 0 && o.hp > 0 && o.hp < maxHp(o) * .35 && CH[o.ch].pas === 'luck' && !(S.t < o.shCd)) { o.shCd = S.t + 14; o.sh = 800; ev(['l', id, 3]); }
   if (o.hp > 0) return;
   if (k === 0 && CH[o.ch].pas === 'revive' && !o.rv && by !== -1) { o.rv = 1; o.hp = maxHp(o) * .35; o.buf = S.t + 1; o.bfx = 'revive'; o.burn = null; ev(['r', id]); return; }
   if (k === 0) {
@@ -255,11 +285,11 @@ function hostStep(dt, peers) {
       for (const f of S.f) {
         if (f.pl) continue;
         const d0 = f.dash;
-        if (f.bot) { fuel(f, dt); if (f.stun < S.t && !dashStep(f, dt)) { stepStep(f, dt); botStep(f, dt); } }
+        if (f.bot) { fuel(f, dt); if (!dashStep(f, dt)) { stepStep(f, dt); if (f.stun < S.t) botStep(f, dt); } }
         else if (f.i !== S.me) { fuel(f, dt); if (f.dash) { f.dash.t -= dt; if (f.dash.t <= 0) f.dash = null; } const k = Math.min(1, dt * 18); f.x = lerp(f.x, f.tx, k); f.z = lerp(f.z, f.tz, k); f.a = f.ta; }
-        if (d0 && !f.dash || f.land) { f.land = false; const w = CH[f.ch].sp; ev(['x', r10(f.x), r10(f.z), r10(w.r), w.bc ?? 1]); if (w.d) area(f.x, f.z, w.r, w.d * power(f), f.i, .4, w); }
+        if (d0 && !f.dash || f.land) { f.land = false; const w = CH[f.ch].sp; ev(['x', r10(f.x), r10(f.z), r10(w.r), w.bc ?? 1]); if (w.d) area(f.x, f.z, w.r, w.d * power(f), f.i, .4, w); if (w.knock) push(f.x, f.z, w.r, f.i, w.knock); }
         const sp = CH[f.ch].sp; if (f.dash && sp.trail && !(S.t < f.trT)) { f.trT = S.t + .09; puddle(f.x, f.z, { r: 1.3, t: 3, d: 300 }, f.i, power(f), true); }
-        if (active(f, 'spin') && (f.spinT = (f.spinT || 0) - dt) <= 0) { f.spinT = .3; area(f.x, f.z, sp.r, sp.d * power(f), f.i, 0); }
+        if (active(f, 'spin') && (f.spinT = (f.spinT || 0) - dt) <= 0) { f.spinT = .3; area(f.x, f.z, sp.r, sp.d * power(f), f.i, 0); if (sp.pull) push(f.x, f.z, sp.r + 1.5, f.i, -sp.pull); }
         burnTick(f, 0, f.i); if (f.pl) continue;
         if (hyp(f.x, f.z) > zoneR(S.t)) { f.gas = (f.gas || 0) + dt; if (f.gas > .5) { f.gas = 0; hurt(0, f.i, 280 + S.t * 3, -1); if (f.pl) continue; } }
         if (S.t - f.hurt > 3 && S.t - (f.rev - 1) > 1.5 && f.hp < maxHp(f)) f.hp = Math.min(maxHp(f), f.hp + maxHp(f) * .13 * CH[f.ch].vig * dt);
@@ -272,7 +302,7 @@ function hostStep(dt, peers) {
       if (S.t > BOSS_AT && !h.boss) { h.boss = 1; if (S.t < BOSS_AT + 5) spawnZ(2); }
       if (S.md > 1) for (const f of S.f) if (f.pl === 99 && f.back < BACK_END + BACK_T && S.t >= f.back) { const o = S.f.find(q => !q.pl && mate(q.i, f.i)); if (!o) continue;
         const q = { x: o.x, z: o.z }, a = rnd(TAU); for (let k = 0; k < 5; k++) slide(q, Math.sin(a) * .4, Math.cos(a) * .4, F_R);
-        Object.assign(f, { pl: 0, dn: 0, lf: (f.lf + 1) & 63, br: f.br >> 1, x: q.x, z: q.z, tx: q.x, tz: q.z, ammo: 3, cd: 0, dash: null, step: null, burn: null, stun: 0, slow: 0, hurt: S.t, rev: S.t + 1, buf: S.t + 2, bfx: 'revive', ai: { t: 0 } }); f.hp = maxHp(f) * .7; FX.back(f, q.x, q.z); }
+        Object.assign(f, { pl: 0, dn: 0, lf: (f.lf + 1) & 63, br: f.br >> 1, x: q.x, z: q.z, tx: q.x, tz: q.z, ammo: 3, cd: 0, dash: null, step: null, burn: null, stun: 0, slow: 0, hst: 0, conf: 0, sh: 0, shT: 0, shCd: 0, hurt: S.t, rev: S.t + 1, buf: S.t + 2, bfx: 'revive', ai: { t: 0 } }); f.hp = maxHp(f) * .7; FX.back(f, q.x, q.z); }
       const al = S.f.filter(f => !f.pl);
       if (!S.f.some(f => f.peer && (!f.pl || f.pl === 99))) h.fin = (h.fin || 0) + dt;
       if (h.fin > 6) S.ff = true; // sem gente viva: acelera até o golpe final de verdade
@@ -331,7 +361,7 @@ function botStep(f, dt) {
     else { if (!ai.g || hyp(ai.g[0] - f.x, ai.g[1] - f.z) < 3 || hyp(...ai.g) > zr - 3 || Math.random() < .03) { const a = rnd(TAU), r = rnd(Math.max(0, zr * .6)); ai.g = [clamp(Math.sin(a) * r, -30, 30), clamp(Math.cos(a) * r, -30, 30)]; } [gx, gz] = ai.g; }
     [ai.x, ai.y] = direct ? [gx, gz] : pathStep(f.x, f.z, gx, gz);
   }
-  const dx = ai.x - f.x, dz = ai.y - f.z, l = hyp(dx, dz);
+  const cf = f.conf > S.t ? -1 : 1, dx = (ai.x - f.x) * cf, dz = (ai.y - f.z) * cf, l = hyp(dx, dz);
   if (l > .2) { const s = speed(f) * .9 * dt / l; if (!slide(f, dx * s, dz * s, F_R)) ai.side = -(ai.side || 1); if (!(now() - f.shot < 300)) f.a += angDiff(f.a, Math.atan2(dx, dz)) * Math.min(1, dt * 12); }
   if (ai.sh > 0 || f.cd > 0) return;
   let t = null, sup = false; const { e, z, cr } = ai;

@@ -1,12 +1,14 @@
 // Retransmissão das salas por WebSocket. Usado pelo server.js e pela função api/ws.js (Vercel).
 const { createHash } = require('crypto'), { WebSocketServer } = require('ws');
-const GRACE = 10000, INSTANCE = Math.random().toString(36).slice(2, 8); // INSTANCE serve só para diagnóstico
+const GRACE = 10000, A = 'abcdefghjklmnprstuvxz';
+// Onde há várias cópias do servidor (Vercel), o código da sala começa com o nome da cópia e o jogo procura por ela.
+const INSTANCE = Array.from({ length: 3 }, () => A[Math.random() * A.length | 0]).join('');
 module.exports = server => {
   // Sala: id -> { ws, p, gone }. O id vem de uma chave secreta do aparelho, então quem cai e volta continua sendo a mesma pessoa.
   const rooms = new Map();
   const wss = new WebSocketServer({ server, maxPayload: 8192 });
   wss.on('connection', ws => {
-    let room = null, code = '', me = ''; ws.live = true; ws.on('pong', () => ws.live = true); ws.on('error', () => {});
+    let room = null, code = '', me = ''; ws.live = true; ws.on('pong', () => ws.live = true); ws.on('error', () => {}); ws.send(JSON.stringify({ at: INSTANCE }));
     const cast = m => { const s = JSON.stringify(m); for (const c of room.values()) if (c.ws !== ws && c.ws.readyState === 1 && c.ws.bufferedAmount < 65536) c.ws.send(s); };
     const drop = () => { const c = room.get(me); if (!c || c.ws !== ws) return; clearTimeout(c.gone); room.delete(me); cast({ left: me }); if (!room.size) rooms.delete(code); };
     ws.on('message', d => {
@@ -21,7 +23,7 @@ module.exports = server => {
         rooms.set(code, R); room = R;
         if (old) { clearTimeout(old.gone); if (old.ws !== ws) old.ws.terminate(); }
         const c = { ws, p: {}, gone: 0 }; for (const k of Object.keys(p).slice(0, 16)) if (p[k] !== null) c.p[k] = p[k];
-        R.set(me, c); ws.send(JSON.stringify({ you: me, at: INSTANCE, all: [...R].map(([k, v]) => [k, v.p]) }));
+        R.set(me, c); ws.send(JSON.stringify({ you: me, all: [...R].map(([k, v]) => [k, v.p]) }));
         return cast({ peer: me, p: c.p });
       }
       const c = room.get(me); if (!c || c.ws !== ws) return;

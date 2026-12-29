@@ -21,17 +21,17 @@ const click = (id, f) => $(id).onclick = () => { Snd.init(); Snd.play('ui'); f()
 click('bHelp', () => $('help').hidden = false); click('bOk', () => { $('help').hidden = true; LS.set('help', 1); });
 click('bSnd', () => { Snd.on = !Snd.on; $('bSnd').textContent = Snd.on ? 'Som: sim' : 'Som: não'; });
 click('bSolo', () => { Net.solo(); S.ph = 0; hostStart([['solo', nick(), ch]]); seenEp = S.ep; show('game'); });
-click('bNew', () => { const A = 'ABCDEFGHJKLMNPRSTUVXZ'; enter(Array.from({ length: 4 }, () => A[Math.random() * A.length | 0]).join('')); });
-click('bJoin', () => { const c = $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length < 4) return V.toast('Digite as 4 letras do código da sala.'); enter(c); });
+click('bNew', () => { const A = 'ABCDEFGHJKLMNPRSTUVXZ'; enter(window.ZR_PIN ? '' : Array.from({ length: 4 }, () => A[Math.random() * A.length | 0]).join('')); });
+click('bJoin', () => { const c = $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length < 4) return V.toast('Digite o código da sala.'); enter(c); });
 $('code').onkeydown = e => { if (e.key === 'Enter') $('bJoin').click(); };
 click('bLeave', leave); click('quit', () => { if (Net.code) { back(); if (!isHost) leave(); } else { isHost = false; S.ph = 0; show('menu'); } });
 click('bSpec', () => { spect = true; $('end').hidden = true; }); click('bBack', back); click('bSkip', () => Cine.skip());
 click('bStart', () => { const ps = lobby(); if (!ps.length) return; hostStart(ps.map(q => [q.peer, String(q.p.n || 'Jogador').slice(0, 12), q.p.c | 0])); });
 function back() { spect = false; if (!Net.code) { isHost = false; S.ph = 0; } show('menu'); }
 async function enter(code) {
-  $('bNew').disabled = $('bJoin').disabled = true; $('net').textContent = 'Entrando na sala ' + code + '…';
+  $('bNew').disabled = $('bJoin').disabled = true; $('net').textContent = code ? 'Entrando na sala ' + code + '…' : 'Criando a sala…';
   try { joinedAt = Date.now(); isHost = false; S.ph = 0; S.ep = 0; S.f = []; const real = await Net.join(code.toLowerCase(), { n: nick(), c: ch, j: joinedAt }); $('lcode').textContent = real.toUpperCase(); $('bInvite').hidden = Net.mode !== 'ws'; show('menu'); try { history.replaceState(null, '', '#sala-' + real); } catch (e) {} }
-  catch (e) { V.toast(/^(not_granted|not_permitted|revoked)$/.test(e?.code) ? 'Esta conta ainda não foi convidada. Peça ao dono do jogo para convidar seu e-mail.' : 'Não deu para entrar na sala. Confira a internet e tente de novo.'); }
+  catch (e) { V.toast(/^(not_granted|not_permitted|revoked)$/.test(e?.code) ? 'Esta conta ainda não foi convidada. Peça ao dono do jogo para convidar seu e-mail.' : e?.code === 'gone' ? 'Essa sala não está mais aberta. Peça um código novo.' : 'Não deu para entrar na sala. Confira a internet e tente de novo.'); }
   netText();
 }
 function leave() { isHost = false; S.ph = 0; S.ep = 0; Net.leave(); try { history.replaceState(null, '', '#'); } catch (e) {} show('menu'); }

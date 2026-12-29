@@ -7,7 +7,7 @@ const files = new Map();
 for (const name of fs.readdirSync(DIR)) {
   const type = TYPES[path.extname(name)]; if (!type) continue;
   let b = fs.readFileSync(path.join(DIR, name));
-  if (name === 'index.html') b = Buffer.from(b.toString().replace('<body>', '<body><script>window.ZR_WS="/ws"</script>'));
+  if (name === 'index.html') b = Buffer.from(b.toString().replace('<body>', '<body><script>window.ZR_WS="/ws"' + (process.env.ZR_PIN ? ';window.ZR_PIN=1' : '') + '</script>'));
   files.set('/' + name, { type, b, gz: zlib.gzipSync(b, { level: 9 }), tag: '"' + createHash('sha1').update(b).digest('hex').slice(0, 16) + '"' });
 }
 files.set('/', files.get('/index.html'));

@@ -153,7 +153,7 @@ FX = {
     let o = k === 0 ? S.f[id] : k === 1 ? S.z.get(id) : null; if (k === 2) { const c = M.crates[id]; o = { x: c[0], z: c[1] }; if (crates[id]) crates[id].userData.hit = 1; } if (!o) return;
     const m = k === 0 ? fm[id] : zm.get(id); if (m) m.flash = 1; if (!near(o.x, o.z)) return;
     if (k < 2) burst(o.x, 1.3, o.z, 5, CH[S.f[id]?.ch]?.kind === 'Sobrevivente' && !k ? '#ff5a5a' : '#a6ff3d', 3.5, .15, 4);
-    if (by === S.me || (k === 0 && id === S.me)) { nums.push({ x: o.x + rnd(-.5, .5), z: o.z, y: 2.6, d, l: 1, me: k === 0 && id === S.me }); Snd.play(k === 0 && id === S.me ? 'ouch' : 'hit', .6); if (k === 0 && id === S.me) { shake = Math.min(1, shake + .3); V.buzz?.(by === -1 ? 60 : 35); } } },
+    if (by === S.me || (k === 0 && id === S.me)) { nums.push({ x: o.x + rnd(-.5, .5), z: o.z, y: 2.6, d, l: 1, me: k === 0 && id === S.me }); Snd.play(k === 0 && id === S.me ? 'ouch' : 'hit', .6); if (k === 0 && id === S.me) { shake = Math.min(1, shake + .3); V.buzz?.(by === -1 ? 60 : 35); V.hurtBy?.(by); } } },
   back(f, x, z) { f.x = x; f.z = z; const m = fm[f.i]; if (m) { m.lx = x; m.lz = z; } ring(x, z, 2.6, '#8fd8ff'); burst(x, .4, z, 24, ['#8fd8ff', '#fff'], 4, .24, 8); if (f.i === S.me) { V.snap = true; Snd.play('heal'); V.buzz?.([40, 60, 40]); } },
   kill(id, by) { V.feed(id, by); if (id === S.me) V.buzz?.([120, 60, 180]); if (by === S.me) Snd.play('kill', 1); },
   death(f) { const m = fm[f.i]; burst(f.x, 1.2, f.z, 26, [CH[f.ch].color, '#fff', '#ffd84a'], 7, .3, 8); ring(f.x, f.z, 2.6, CH[f.ch].color); if (near(f.x, f.z)) Snd.play('die', .8); },
@@ -169,8 +169,8 @@ FX = {
 };
 
 // ---------- Quadro ----------
-let W0 = 0, H0 = 0;
-V.resize = () => { W0 = innerWidth; H0 = innerHeight; R3.setPixelRatio(Math.min(devicePixelRatio || 1, [1, 1.5, 1.75][V.q])); motes.material.uniforms.z.value = H0 * R3.getPixelRatio() * .16; R3.setSize(W0, H0, false); };
+let W0 = 0, H0 = 0, lookX = 0, lookZ = 0; V.rs = 1;
+V.resize = () => { W0 = innerWidth; H0 = innerHeight; R3.setPixelRatio(Math.min(devicePixelRatio || 1, [1, 1.5, 1.75][V.q]) * V.rs); motes.material.uniforms.z.value = H0 * R3.getPixelRatio() * .16; R3.setSize(W0, H0, false); };
 V.setQ = q => { V.q = q; const w = V.low; V.low = q === 0; U.uD.value = q ? 1 : 0; sun.castShadow = msun.castShadow = R3.shadowMap.enabled = q > 0; motes.visible = q > 0; LP.forEach((l, i) => { l.visible = i < [0, 3, 5][q]; }); if (!q) Post.free(); if (w !== V.low) for (const s of [scene, menu]) s.traverse(o => { if (o.material) o.material.needsUpdate = true; }); V.resize(); };
 const v3 = new X.Vector3();
 V.project = (x, y, z) => { v3.set(x, y, z).project(cam); return [(v3.x + 1) / 2 * W0, (1 - v3.y) / 2 * H0, v3.z]; };
@@ -178,11 +178,11 @@ const ray = new X.Raycaster(), plane = new X.Plane(new X.Vector3(0, 1, 0), -.8),
 V.ground = (px, py) => { ray.setFromCamera({ x: px / W0 * 2 - 1, y: 1 - py / H0 * 2 }, cam); return ray.ray.intersectPlane(plane, hitP) ? [hitP.x, hitP.z] : null; };
 V.miniMap = miniMap;
 
-const far = o => Math.abs(o.x - V.fx) > 8 + 15 * Math.max(.45, W0 / H0) * .95 || o.z - V.fz < -30 || o.z - V.fz > 14; // fora da tela: nem desenha
+const far = o => Math.abs(o.x - V.fx) > 8 + 15 * Math.max(.45, W0 / H0) * .95 || o.z - V.fz < -30 || o.z - V.fz > (W0 < H0 ? 18 : 14); // fora da tela: nem desenha
 V.draw = (dt, foc, aimS) => {
   const T0 = now() / 1000, viewer = S.f[S.me] && live(S.f[S.me]) && !V.ci ? S.f[S.me] : null; if (V.ci) V.ci.pre(dt); const ci = V.ci, rd = dt; if (ci) dt *= ci.rate;
-  if (foc) { const k = V.snap ? 1 : Math.min(1, dt * 7); V.snap = false; V.fx = lerp(V.fx, foc.x, k); V.fz = lerp(V.fz, foc.z, k); }
-  const asp = W0 / H0; gas.visible = !ci || ci.ph !== 'party'; cam.aspect = asp; cam.fov = asp < 1 ? 50 : 38; cam.updateProjectionMatrix(); shake = Math.max(0, shake - dt * 2.5); const s = shake * .35, D = asp < 1 ? 1.12 : 1;
+  if (foc) { const k = V.snap ? 1 : Math.min(1, dt * 7); V.snap = false; const L = V.look || [0, 0], q = Math.min(1, dt * 3.2); lookX = lerp(lookX, L[0], q); lookZ = lerp(lookZ, L[1], q); V.fx = lerp(V.fx, foc.x + lookX, k); V.fz = lerp(V.fz, foc.z + lookZ, k); }
+  const asp = W0 / H0; gas.visible = !ci || ci.ph !== 'party'; cam.aspect = asp; cam.fov = asp < 1 ? 54 : 38; cam.updateProjectionMatrix(); shake = Math.max(0, shake - dt * 2.5); const s = shake * .35, D = asp < 1 ? 1.32 : 1;
   cam.position.set(V.fx + rnd(-s, s), 19 * D + rnd(-s, s), V.fz + 14.8 * D); cam.lookAt(V.fx + rnd(-s, s) * .5, 0, V.fz - .8); sun.position.set(V.fx - 12, 26, V.fz + 14); sun.target.position.set(V.fx, 0, V.fz);
   S.f.forEach((f, i) => {
     const m = fm[i]; if (!m) return; const hid = i !== S.me && !(viewer ? canSee(viewer, f) : true); m.root.visible = ci && ci.ph !== 'wait' ? (ci.ph === 'replay' ? f.rp > 0 : f.pl === 1 && !f.dn) : live(f) && !hid; f.vis = m.root.visible; if (!ci && far(f)) m.root.visible = false; if (!m.root.visible) return;

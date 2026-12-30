@@ -10,6 +10,7 @@ Battle royale 3D de zumbis para jogar no navegador, sozinho com bots ou com amig
 - Partida rápida com desconhecidos (salas públicas) e salas com código para amigos.
 - Quatro mapas: cemitério, hospital, shopping e esgoto.
 - Troféus, nível por personagem e visuais, guardados no próprio aparelho (`public/prog.js`).
+- No celular: toque atira no alvo marcado, segurar atira sem parar, arrastar mira. Em Ajustes: mão, tamanho dos botões, ajuda na mira, vibração e tela cheia (`public/pad.js`).
 - Conversa por texto, reações e voz (`public/social.js`). Em equipe, a voz e as mensagens da partida vão só para o time: o servidor entrega apenas aos aparelhos indicados. O microfone exige HTTPS (ou localhost).
 
 ## Rodar no computador

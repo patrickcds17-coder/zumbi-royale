@@ -67,10 +67,14 @@ const CH = [
   { name: 'Zombryer', short: 'Zombryer', title: 'O Azarão Divertido', vig: 1.05, kind: 'Zumbi', role: 'Tropeça e joga tijolo, lata ou tábua', sup: 'Sorte grande: cai e atordoa todos em volta', gift: 'Azar sempre: cura, corre ou confunde. Com pouca vida, ganha escudo', pas: 'luck', color: '#a6e22e', hp: 4000, spd: 5.8, re: 1.4, cd: .5,
     atk: { n: 1, spread: 0, sp: 18, rg: 10, d: 890, r: .45, step: .7, vis: 'brick', rand: [{ vis: 'brick', d: 990, stun: .25 }, { vis: 'can', sp: 25, rg: 12, d: 770, r: .35, ex: 1.6 }, { vis: 'plank', d: 820, r: .8, pierce: 1 }] },
     sp: { fx: 'luck', t: .75, rg: 4.8, d: 990, r: 4.8, stun: 1.2, bc: 0 } },
+  // chg: acertos do ataque básico para encher o super; véu: t intangível, wait preparo do raio, rg alcance do raio, r raio do impacto, d dano; snd: sons próprios
+  { name: 'Cinira', short: 'Cinira', title: 'A Bruxa Queimada', vig: 1, kind: 'Zumbi', role: 'Feitiço Carbonizado, em linha reta', sup: 'Véu Espectral: fica intocável e chama um raio', gift: 'Rancor: 5 acertos enchem o super', chg: 5, snd: 'w', color: '#a45cff', hp: 3900, spd: 6, re: 1.5, cd: .45,
+    atk: { n: 1, spread: 0, sp: 23, rg: 12.5, d: 1100, r: .6, vis: 'spell' },
+    sp: { fx: 'veil', t: 1.1, wait: .65, rg: 10, d: 1600, r: 2.2 } },
 ];
 for (const c of CH) c.atk.rand = c.atk.rand?.map(o => ({ ...c.atk, rand: null, ...o }));
 // corpo maior é mais fácil de acertar; corpo menor escapa mais
-[1, .85, 1.15, 1.05, .95, 1.3, 1, .85, .9, 1.35, 1.25, .8, .9, .95, .95, 1.4, .95].forEach((v, i) => CH[i].sz = v);
+[1, .85, 1.15, 1.05, .95, 1.3, 1, .85, .9, 1.35, 1.25, .8, .9, .95, .95, 1.4, .95, .85].forEach((v, i) => CH[i].sz = v);
 const SUPER_NEED = 3600;              // dano causado para encher o super
 const BOTS = ['Mordida', 'Tripinha', 'Cadavérico', 'Sepulcro', 'Dedinho', 'Vovô Pó', 'Catacumba', 'Lázaro', 'Verminho', 'Caveirinha', 'Múmio', 'Fedorento', 'Defuntão', 'Ossada'];
 const ZT = [ // zumbis da horda: 0 comum, 1 corredor, 2 gigante

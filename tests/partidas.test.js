@@ -7,7 +7,7 @@ for (const md of [1, 2, 3]) for (let mp = 0; mp < 4; mp++) test(`partida inteira
   assert(j.maior() <= 4096, 'retrato maior que 4 KiB: ' + j.maior());
 });
 const J = motor(), nomes = J.CH.map(c => c.name);
-test('são 17 personagens e 4 mapas', () => { assert.equal(nomes.length, 17); assert.equal(J.MAPS.length, 4); });
+test('são 18 personagens e 4 mapas', () => { assert.equal(nomes.length, 18); assert.equal(J.MAPS.length, 4); });
 nomes.forEach((nome, ch) => { for (const sup of [false, true]) test(`${nome}: ${sup ? 'super' : 'ataque'}`, () => {
   const j = motor(); j.hostStart([], 1, 0); const S = j.S; while (S.t < .1) j.passo();
   j.M.g.fill(0); j.M.alive.fill(0); S.z.clear(); S.f.forEach((f, i) => { f.x = f.tx = 20; f.z = f.tz = -24 + i * 5; f.stun = 1e9; f.act = 0; });

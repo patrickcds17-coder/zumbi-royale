@@ -96,6 +96,7 @@ const ST = {
   diva: { L: [-.35, -.55, -.7, -.2], R: [-.25, .5, -.6, -.2], lg: .09, st: .75, ro: .09, rt: 1.05, hd: .06 },
   mech: { L: [-.12, -.2, -.45, 0], R: [-.12, .24, -.5, 0], lg: .1, st: .5, ro: .1, rt: .62, bo: 1.9 },
   stumble: { L: [-1.05, -.35, -.35, .7], R: [-.75, .3, -.5, .7], lg: .1, st: .75, ro: .2, rt: .9, bo: 1.6, hd: .2 },
+  hag: { L: [-.6, -.55, -.75, -.25], R: [-.4, .62, -1.05, .1], lg: .11, st: .72, ro: .1, rt: 1.25, bo: 1.5, hd: .07 },
   lanky: { L: [.05, -.22, -.25, 0], R: [-.45, .15, -1.1, 0], lg: .04, st: .75, ro: .09, rt: .85, bo: 1.4, hd: .14 },
 };
 function pose(m, dt, speed, o = {}) {
@@ -120,8 +121,19 @@ function pose(m, dt, speed, o = {}) {
     else if (at === 'laser') { const s = u < .3 ? u / .3 : 1; G('L', .75 * s, -.6, -.7); G('R', .75 * s, .6, -.7); lean += .22 * s; hx = -lean * .95 + (u > .3 ? Math.sin(u * 70) * .025 : -.12); lL -= .3; lR += .3; }
     else if (at === 'whip') { G('R', -1.45 - lean, sd * lerp(.9, -.5, e), -.15, -.3); G('L', -.6, -.9, -.5); turn = sd * lerp(.9, -.9, e); hz -= sd * lerp(.35, -.35, e); lean += .1; }
     else if (at === 'mech') { G('L', u < .3 ? lerp(-.2, .7, u / .3) : lerp(.7, -1.35 - lean, Math.min(1, (u - .3) / .22)), .12, u < .3 ? -1.4 : lerp(-1.4, -.1, Math.min(1, (u - .3) / .22))); G('R', -.5, .3, -.9); turn = u < .3 ? -.5 * u / .3 : lerp(-.5, .55, Math.min(1, (u - .3) / .22)); lean += .28 * e; lL -= .4 * q; }
+    else if (at === 'wand') { // recolhe a varinha, estala para a frente e leva o coice
+      const p = u < .22 ? u / .22 : 1, f = u < .22 ? 0 : Math.min(1, (u - .22) / .16), r = u > .45 ? Math.sin((u - .45) / .55 * Math.PI) : 0;
+      if (o.sup) { G('R', lerp(-.6, -2.9, e), .35, lerp(-1.3, -.15, e)); G('L', lerp(-.6, -2.5, e), -.5, -.4); lean -= .22 * e; hx = -.3 * e; bob += q * .08; }
+      else { G('R', lerp(lerp(-.6, -2.2, p), -1.4 - lean, f) - r * .35, lerp(.35, .02, f), lerp(lerp(-1.1, -1.7, p), -.08, f) - r * .3, lerp(-.4, .55, f)); G('L', .35, -.75 - q * .2, -.7, -.3); turn = lerp(.45 * p, -.4, f); lean += lerp(-.16 * p, .24, f) - r * .14; hx = -lean * .8 + r * .1; }
+    }
     else if (at === 'fists') { const a = sd > 0 ? 'R' : 'L', b = sd > 0 ? 'L' : 'R'; G(a, lerp(-.6, -1.55 - lean, q), sd * -.1, lerp(-1.7, -.05, q)); G(b, -.7, -sd * .3, -1.8); turn = sd * -.55 * q; lean += .1; }
     else { m.aR.rotation.x += k * .22; m.eR.rotation.x -= k * .12; lean -= k * .1; }
+  }
+  if (at === 'wand') { // gênio da bruxa: irritação ao apanhar, risadinha ao acertar, varinha que não para quieta
+    const j = m.joy = Math.max(0, (m.joy || 0) - dt), g = m.grr = Math.max(0, m.flash > .9 ? .5 : (m.grr || 0) - dt), id = (1 - w) * Math.max(0, Math.sin(m.ph * .23 + 1)) ** 6;
+    if (o.veil) { const v = o.veil, z = Math.sin(m.ph * 1.3) * .12; m.aL.rotation.set(-.5 * v, 0, -1.15 * v + z); m.eL.rotation.x = -.35; m.aR.rotation.set(-1.9 * v, 0, .75 * v - z); m.eR.rotation.x = -.5; lL = .25 * v + z; lR = -.1 * v - z; kL = .75 * v; kR = 1.05 * v; lean -= .1 * v; hx = -.12 * v; turn = z; }
+    else if (!hit) { if (id > .01) { m.aR.rotation.x -= id * .5; m.wR.rotation.set(id * Math.sin(m.ph * 3) * .6, 0, id * Math.cos(m.ph * 3) * .5); } if (g) { m.aL.rotation.x -= g * 1.3; m.eL.rotation.x -= g * .9; turn += Math.sin(g * 40) * .22 * g; hz += Math.sin(g * 46) * .3 * g; lean += g * .3; } else if (j) { const q = Math.min(1, j * 3); hx -= .28 * q; bob += Math.abs(Math.sin(j * 17)) * .05 * q; lean -= .08 * q; m.aL.rotation.x -= .5 * q; m.eL.rotation.x -= .8 * q; } }
+    m.wR.rotation.y = hit ? 0 : .55; if (hit || o.veil) m.wR.rotation.z = 0; // varinha aberta para fora, sem tapar o rosto
   }
   if (d.hair) { const k = o.spin ? 1.5 : 1; m.ex.scale.setScalar(k); }
   if (o.spin) { m.aL.rotation.set(0, 0, -1.4); m.eL.rotation.x = 0; m.aR.rotation.set(0, 0, 1.45); m.eR.rotation.x = -.1; if (at === 'sword') m.wR.rotation.x = .2; }

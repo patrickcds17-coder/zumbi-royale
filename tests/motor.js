@@ -6,7 +6,7 @@ module.exports = () => {
   vm.runInContext(fs.readFileSync(path.join(D, 'data.js'), 'utf8') + fs.readFileSync(path.join(D, 'sim.js'), 'utf8') + `
 var Net = { self: 'x', code: null, up: true, set(p) { if (p.W) maior = Math.max(maior, new TextEncoder().encode(JSON.stringify(p.W)).length); }, peers: () => [] };
 FX = new Proxy({}, { get: () => () => {} });
-globalThis.jogo = { genMap, CH, MODES, MAPS, S, M, hostStart, tryFire, stepProj, hostStep, hyp };`, c);
+globalThis.jogo = { genMap, CH, MODES, MAPS, S, M, hostStart, tryFire, stepProj, hostStep, hyp, autoAim, assist, aimFor, tapAim };`, c);
   const j = c.jogo; j.passo = (dt = .034) => { clk += dt * 1000; j.S.t += dt; j.stepProj(dt); j.hostStep(dt, []); }; j.maior = () => c.maior;
   return j;
 };

@@ -436,3 +436,21 @@ function clientStep(dt) {
   for (const f of S.f) { if (f.i === S.me && !f.bot) continue; const far = hyp(f.tx - f.x, f.tz - f.z) > 6, k = far ? 1 : Math.min(1, dt * 14); f.x = lerp(f.x, f.tx, k); f.z = lerp(f.z, f.tz, k); f.a += angDiff(f.a, f.ta) * k; if (f.dash) { f.dash.t -= dt; if (f.dash.t <= 0) f.dash = null; } }
   for (const z of S.z.values()) { const k = Math.min(1, dt * 9), dx = z.tx - z.x, dz = z.tz - z.z; if (hyp(dx, dz) > .12) z.a += angDiff(z.a, Math.atan2(dx, dz)) * k; z.x += dx * k; z.z += dz * k; }
 }
+
+// ---------- Mira ----------
+// Três modos com as mesmas regras de alcance, dano e recarga: só muda quem escolhe a direção.
+// auto: o alvo válido mais próximo. hyb: a pessoa aponta e recebe uma ajuda limitada. man: exatamente onde a pessoa apontou.
+const leadTo = (f, o, w, d) => { const l = w.lob ? 0 : d / (w.sp || 99) * .6; return Math.atan2(o.x + (o.vx || 0) * l - f.x, o.z + (o.vz || 0) * l - f.z); };
+const targets = f => S.f.filter(o => !o.pl && !mate(o.i, f.i) && !ghost(o) && canSee(f, o)), reach = w => Math.min(w.rg * 1.12, w.rg + .8); // a folga é o corpo do alvo
+function autoAim(f, sup) { // prioridade: lutador, depois horda, depois caixão; sempre à vista e no alcance
+  const w = sup ? CH[f.ch].sp : CH[f.ch].atk, rg = reach(w), ok = o => w.lob || sight(f.x, f.z, o.x, o.z);
+  const t = nearest(f, targets(f), rg, ok) || nearest(f, foeZ(f), rg, ok) || nearest(f, M.crates.map((c, i) => ({ x: c[0], z: c[1], i })), rg, o => M.alive[o.i] && ok(o));
+  if (!t) return { a: f.a, dist: w.rg * .7 }; return { a: leadTo(f, t.o, w, t.d), dist: t.d, o: t.o };
+}
+function assist(f, sup, A, pow) { // encosta a mira em quem já está quase nela; pow 0 desliga
+  const w = sup ? CH[f.ch].sp : CH[f.ch].atk, lob = w.lob, X = f.x + Math.sin(A.a) * A.dist, Z = f.z + Math.cos(A.a) * A.dist; let best = null, bk = 1; if (!pow) return A;
+  for (const o of [...targets(f), ...foeZ(f)]) { const d = hyp(o.x - f.x, o.z - f.z); if (d > reach(w) || d < .3) continue; const L = leadTo(f, o, w, d), da = Math.abs(Math.atan2(Math.sin(L - A.a), Math.cos(L - A.a))), k = lob ? hyp(o.x - X, o.z - Z) / (1.5 * pow) : da / (Math.min(.3, .1 + .7 / d) * pow); if (k < bk && (lob || sight(f.x, f.z, o.x, o.z))) { bk = k; best = { L, d }; } }
+  return best ? { a: best.L, dist: lob ? best.d : A.dist } : A;
+}
+function aimFor(mode, f, sup, A, pow) { if (mode === 'auto') { const T = autoAim(f, sup); return T.o ? T : A; } return mode === 'hyb' ? assist(f, sup, A, pow) : A; }
+const tapAim = (mode, f, sup) => mode === 'man' ? { a: f.a, dist: (sup ? CH[f.ch].sp : CH[f.ch].atk).rg * .7 } : autoAim(f, sup); // toque sem arrastar

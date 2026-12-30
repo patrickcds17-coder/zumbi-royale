@@ -24,7 +24,7 @@ const CH = [
     sp: { fx: 'spin', t: 2.4, rg: 4, d: 480, r: 3.1, bc: 1 } },
   { name: 'Barão Rubro', short: 'Barão', kind: 'Esqueleto', role: 'Onda de corte que atravessa', sup: 'Muralha: escudo de 3 s que empurra', gift: 'Armadura: recebe 15% menos dano', pas: 'armor', color: '#e0364f', hp: 5200, spd: 5.3, vig: .8, re: 1.35, cd: .55,
     atk: { n: 1, spread: 0, sp: 16, rg: 7.5, d: 1000, r: .95, pierce: 1, vis: 'crescent' },
-    sp: { fx: 'guard', t: 3, rg: 4.2, d: 710, r: 4.2, stun: .5, bc: 1 } },
+    sp: { fx: 'guard', t: 3, rg: 4.2, d: 710, r: 4.2, stun: .5, knock: 3.5, bc: 1 } },
   { name: 'Cutelo', short: 'Cutelo', kind: 'Esqueleto', role: 'Cutelada brutal com avanço', sup: 'Cutelo bumerangue: vai e volta', gift: 'Fúria: bate 30% mais forte com pouca vida', pas: 'rage', color: '#ff9a2f', hp: 5100, spd: 5.7, vig: .85, re: 1.6, cd: .6,
     atk: { arc: 1.5, n: 1, rg: 3.7, d: 1280, r: .4, step: 2, vis: 'slash' },
     sp: { n: 1, spread: 0, sp: 17, rg: 11, d: 1070, r: 1.1, pierce: 1, back: 1, vis: 'cleaver' } },

@@ -119,7 +119,7 @@ function fire(f, sup, x, z, a, dist) {
     else if (w.fx !== 'spin') {
       FX.boom(x, z, w.r, w.bc ?? (w.fx === 'heal' ? 2 : 1));
       if (isHost && w.fx === 'summon') for (let i = 0; i < 3; i++) { const t = a + (i - 1) * .9, q = { x: f.x, z: f.z }; for (let k = 0; k < 4; k++) slide(q, Math.sin(t) * .45, Math.cos(t) * .45, .5); const id = nid++; S.z.set(id, { id, ty: 3, o: f.i, end: S.t + ALLY_T, x: q.x, z: q.z, tx: q.x, tz: q.z, a, hp: ZT[3].hp, cd: 0, ai: 0, wx: q.x, wz: q.z }); }
-      if (isHost && w.d) { area(x, z, w.r, w.d * power(f), f.i, w.stun ?? (w.fx === 'slam' ? 1.2 : 0)); if (w.fx === 'heal') for (const o of S.f) if (!o.pl && mate(o.i, f.i) && hyp(o.x - x, o.z - z) < w.r + 1) o.hp = Math.min(maxHp(o), o.hp + w.heal); }
+      if (isHost && w.d) { area(x, z, w.r, w.d * power(f), f.i, w.stun ?? (w.fx === 'slam' ? 1.2 : 0)); if (w.knock) push(x, z, w.r + .5, f.i, w.knock); if (w.fx === 'heal') for (const o of S.f) if (!o.pl && mate(o.i, f.i) && hyp(o.x - x, o.z - z) < w.r + 1) o.hp = Math.min(maxHp(o), o.hp + w.heal); }
     }
     return;
   }

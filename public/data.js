@@ -146,8 +146,11 @@ function genMap(seed, map = 0, size = 1) {
   M.spawns = [];
   const F = MODES[size].n; for (let i = 0; i < F; i++) { const a = (size > 1 ? ((i / size | 0) + .5) * size / F + (i % size - (size - 1) / 2) * .021 : i / F) * TAU + .2, cx = w2c(Math.sin(a) * 26), cy = w2c(Math.cos(a) * 26); clear(cx, cy, 1); g[cy * N + cx] = 0; M.spawns.push([c2w(cx), c2w(cy)]); }
   // fecha bolsões inalcançáveis
-  const seen = new Uint8Array(N * N), q = [15 * N + 15]; seen[q[0]] = 1;
-  while (q.length) { const c = q.pop(), x = c % N, y = c / N | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy, n = ny * N + nx; if (nx < 0 || ny < 0 || nx >= N || ny >= N || seen[n] || g[n] === WALL || g[n] === SWAMP) continue; seen[n] = 1; q.push(n); } }
+  const seen = new Uint8Array(N * N), flood = q => { for (const c of q) seen[c] = 1; while (q.length) { const c = q.pop(), x = c % N, y = c / N | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy, n = ny * N + nx; if (nx < 0 || ny < 0 || nx >= N || ny >= N || seen[n] || g[n] === WALL || g[n] === SWAMP) continue; seen[n] = 1; q.push(n); } } };
+  flood([15 * N + 15]);
+  for (const [X, Z] of M.spawns) { // ninguém nasce trancado: abre caminho até o centro
+    let x = w2c(X), y = w2c(Z); const cut = []; while (!seen[y * N + x]) { const c = y * N + x; if (g[c] !== BUSH) g[c] = 0; cut.push(c); if (Math.abs(x - 15) > Math.abs(y - 15)) x += Math.sign(15 - x); else y += Math.sign(15 - y); } if (cut.length) flood(cut);
+  }
   for (let i = 0; i < N * N; i++) if (!seen[i] && g[i] !== SWAMP) g[i] = WALL;
   let tries = 0;
   while (M.crates.length < 20 && tries++ < 900) {

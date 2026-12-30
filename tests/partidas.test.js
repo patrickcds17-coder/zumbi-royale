@@ -16,3 +16,9 @@ nomes.forEach((nome, ch) => { for (const sup of [false, true]) test(`${nome}: ${
   f.stun = 1e9; for (let k = 0; k < 40; k++) j.passo();
   if (sup && nome === 'Breu') assert.equal(a.hp, 50000); else assert(a.hp < 50000, 'o alvo não perdeu vida');
 }); });
+test('ninguém nasce trancado: 1.200 mapas', () => {
+  const j = motor(), N = 32, cel = v => Math.floor((v + 32) / 2);
+  for (let s = 0; s < 1200; s++) { j.genMap(s * 7919 + 1, s % 4, 1 + s % 3); const g = j.M.g, v = new Uint8Array(N * N), q = [15 * N + 15]; v[q[0]] = 1;
+    while (q.length) { const c = q.pop(), x = c % N, y = c / N | 0; for (const [X, Y] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) { const n = Y * N + X; if (X < 0 || Y < 0 || X >= N || Y >= N || v[n] || g[n] & 1) continue; v[n] = 1; q.push(n); } }
+    for (const [x, z] of j.M.spawns) assert(v[cel(z) * N + cel(x)], `semente ${s}, mapa ${s % 4}`); }
+});

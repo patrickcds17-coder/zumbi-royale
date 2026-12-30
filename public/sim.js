@@ -271,11 +271,11 @@ function hostStep(dt, peers) {
     record();
     for (const f of S.f) { // entrada dos aparelhos remotos
       if (!f.peer || f.i === S.me) continue;
-      const q = peers.find(p => p.peer === f.peer), m = q?.p.m;
-      if (Array.isArray(m) && m[0] === S.ep) {
+      const q = peers.find(p => p.peer === f.peer), T = q?.p.t?.length ? q.p.t.splice(0) : [q?.p.m]; // o servidor guarda todas as posições que chegaram juntas
+      f.bud = Math.min(speed(f) + 3 + (f.xtra || 0), f.bud + (f.stun > S.t ? 0 : speed(f) * 1.15 * dt)); f.xtra = Math.max(0, (f.xtra || 0) - dt * 8); f.sc = f.stun > S.t ? f.sc + dt : 0;
+      for (const m of T) if (Array.isArray(m) && m[0] === S.ep) {
         if (m[1] !== f.k) { f.k = m[1]; if (f.act < now()) f.act = now(); else if (f.act > now() + 100) f.act = now();
-          if (!f.pl && !f.bot && ((m[5] | 0) === f.lf || S.t > f.back + 3)) { const x = m[2] / 10, z = m[3] / 10; if ((m[6] | 0) === f.fix && isFinite(x + z)) { const d = hyp(x - f.tx, z - f.tz); if (d > f.bud + .4 || solid(x, z) || (d >= 2 && through(f.tx, f.tz, x, z))) f.fix = (f.fix + 1) & 63; else { f.bud -= d; f.tx = x; f.tz = z; f.ta = m[4] / 50 || 0; } } } }
-        f.bud = Math.min(speed(f) + 3 + (f.xtra || 0), f.bud + (f.stun > S.t ? 0 : speed(f) * 1.15 * dt)); f.xtra = Math.max(0, (f.xtra || 0) - dt * 8); f.sc = f.stun > S.t ? f.sc + dt : 0;
+          if (!f.pl && !f.bot && ((m[5] | 0) === f.lf || S.t > f.back + 3)) { const x = m[2] / 10, z = m[3] / 10; if ((m[6] | 0) === f.fix && isFinite(x + z)) { const d = hyp(x - f.tx, z - f.tz); if (d > f.bud + .4 || (solid(x, z) && !solid(f.tx, f.tz)) || (d >= 2 && through(f.tx, f.tz, x, z))) f.fix = (f.fix + 1) & 63; else { f.bud -= d; f.tx = x; f.tz = z; f.ta = m[4] / 50 || 0; } } } }
         for (const s of Array.isArray(q.p.q) ? q.p.q : []) if (s[0] > f.qn) {
           f.qn = s[0]; if (f.pl || f.bot || S.t < 0 || f.sc > .35) continue;
           if (s[1] ? f.sup < 99 : f.ammo < .5) continue;

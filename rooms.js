@@ -11,7 +11,7 @@ const OK = {
   n: v => typeof v === 'string' && v.length <= 40, c: int(0, 99), s: int(0, 9), l: int(0, 9999), g: int(0, 5), v: v => v === true || v === false || int(0, 1)(v),
   o: v => Array.isArray(v) && v.length === 2 && int(1, 3)(v[0]) && int(-1, 9)(v[1]), m: v => nums(v, 8) && v.length > 4, q: v => Array.isArray(v) && v.length <= 5 && v.every(s => nums(s, 6) && s.length === 6),
 };
-const QUIET = new Set(['m', 'q']); // vai só para a partida; os outros aparelhos recebem pelo retrato
+const QUIET = new Set(['m', 'q', 't']); // vai só para a partida; os outros aparelhos recebem pelo retrato
 module.exports = server => {
   // Sala: id -> { ws, p, gone }. O id vem de uma chave secreta do aparelho, então quem cai e volta continua sendo a mesma pessoa.
   const rooms = new Map(), visits = new Map();
@@ -40,7 +40,7 @@ module.exports = server => {
     const tank = (max, rate) => { let f = max, last = Date.now(); return n => { const t = Date.now(); f = Math.min(max, f + (t - last) / 1000 * rate); last = t; if (f < n) return false; f -= n; return true; }; }, spend = tank(60, 25), move = tank(120, 50); let over = 0;
     const cast = m => { const s = JSON.stringify(m); for (const c of room.values()) if (c.ws !== ws && c.ws.readyState === 1 && c.ws.bufferedAmount < 65536) c.ws.send(s); };
     const seen = c => { const o = {}; for (const k in c.p) if (!QUIET.has(k)) o[k] = c.p[k]; return o; };
-    const put = (c, p) => { let show = false; for (const k in OK) { if (!Object.hasOwn(p, k)) continue; if (p[k] === null) delete c.p[k]; else if (OK[k](p[k])) c.p[k] = p[k]; else continue; if (!QUIET.has(k)) show = true; } return show; };
+    const put = (c, p) => { let show = false; for (const k in OK) { if (!Object.hasOwn(p, k)) continue; if (p[k] === null) delete c.p[k]; else if (OK[k](p[k])) { c.p[k] = p[k]; if (k === 'm') { (c.p.t ||= []).push(p.m); if (c.p.t.length > 24) c.p.t.shift(); } } else continue; if (!QUIET.has(k)) show = true; } return show; };
     const drop = () => { const c = room.get(me); if (!c || c.ws !== ws) return; clearTimeout(c.gone); room.delete(me); cast({ left: me }); if (!room.size) rooms.delete(code); };
     ws.on('message', (d, bin) => {
       if (bin) { // voz: vai só para quem o aparelho indicou (a própria equipe)

@@ -4,5 +4,5 @@
   "buildCommand": "sh build-vercel.sh",
   "outputDirectory": "dist",
   "regions": ["gru1"],
-  "functions": { "api/ws.js": { "maxDuration": 300 } }
+  "functions": { "api/ws.js": { "maxDuration": 300, "includeFiles": "public/{data,sim}.js" } }
 }

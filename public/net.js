@@ -23,7 +23,7 @@ const Net = {
     }
     this.code = code; return code;
   },
-  lost: () => {}, onsay: () => {}, onvoice: () => {}, pub: 0,
+  lost: () => {}, cut: () => {}, w: -1, onsay: () => {}, onvoice: () => {}, pub: 0,
   get url() { return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + window.ZR_WS; },
   // Partida rápida: pergunta a várias cópias do servidor quais salas públicas esperam gente
   probe(size, n = 6, wait = 1600) {
@@ -31,6 +31,7 @@ const Net = {
       for (let i = 0; i < n; i++) { const w = new WebSocket(this.url); let hit = false; const fin = () => { if (hit) return; hit = true; if (--left <= 0) end(); }; w.onclose = fin; w.onmessage = e => { const m = JSON.parse(e.data); if (!m.at) return; for (const [k, c, s] of m.open || []) all.set(k, [c, s]); fin(); }; ws.push(w); } });
   },
   say(say, to) { if (this.mode === 'ws' && this.room?.ws?.readyState === 1) this.room.ws.send(JSON.stringify(to ? { say, to } : { say })); },
+  go(md, mp) { if (this.room?.ws?.readyState === 1) this.room.ws.send(JSON.stringify({ go: [md, mp] })); }, // o líder pede para começar; o servidor confere
   voiceTo(ids) { this.vt = ids; if (this.mode === 'ws' && this.room?.ws?.readyState === 1) this.room.ws.send(JSON.stringify({ vt: ids })); },
   voice(buf) { const w = this.room?.ws; if (this.mode === 'ws' && w?.readyState === 1 && w.bufferedAmount < 16384) w.send(buf); },
   // window.ZR_PIN: há várias cópias do servidor; as 3 primeiras letras do código dizem em qual a sala está.
@@ -60,7 +61,7 @@ const Net = {
       const fail = other => { end(); if (!done) bad(Object.assign(new Error('ws'), { code: other ? 'gone' : 'ws' })); else if (this.room === room) this.lost(); };
       const down = () => { if (room.left || !room.up) return; room.up = false; quiet(room.ws); if (seeking) seeking(); go(25000); };
       const use = (ws, at) => {
-        if (!code) code = at + A[Math.random() * A.length | 0] + A[Math.random() * A.length | 0];
+        if (!code) code = at + [...crypto.getRandomValues(new Uint32Array(4))].map(n => A[n % A.length]).join('');
         const late = () => { // caiu ou emudeceu antes de confirmar a entrada
           clearTimeout(slow); if (ws === room.ws) return down(); quiet(ws); if (room.left) return;
           if (room.up) born = Date.now() - RENEW + 15000; else if (++tries < 4) go(10000); else fail(false);
@@ -70,11 +71,13 @@ const Net = {
           heard = Date.now(); if (typeof e.data !== 'string') { if (ws === room.ws) this.onvoice(new TextDecoder().decode(new Uint8Array(e.data, 0, 13)), new Uint8Array(e.data, 13)); return; } const m = JSON.parse(e.data);
           if (m.full) { clearTimeout(slow); ws.onclose = null; return fail(true); }
           if (m.you) {
-            this.pub = m.pub || 0;
+            this.pub = m.pub || 0; this.w = m.w ?? -1; { const p = m.all.find(q => q[0] === m.you)?.[1]; if (p) this.mine.j = p.j; }
             clearTimeout(slow); tries = 0; const old = room.ws; room.ws = ws; if (old && old !== ws) quiet(old);
             const back = done && !room.up; born = Date.now(); this.self = m.you; this.room = room; room.map.clear(); for (const [k, p] of m.all) room.map.set(k, p); room.up = true;
             if (done) ws.send(JSON.stringify({ p: this.mine })); if (this.vt?.length) ws.send(JSON.stringify({ vt: this.vt })); if (back) this.onback(); done = true; ok(code);
           } else if (ws !== room.ws) return;
+          else if ('W' in m) room.W = m.W;
+          else if ('w' in m) this.w = m.w;
           else if (m.from) this.onsay(m.from, m.say);
           else if (m.left) room.map.delete(m.left);
           else if (m.peer) room.map.set(m.peer, m.p);

@@ -46,13 +46,13 @@ click('bHelp', () => $('help').hidden = false); click('bOk', () => { $('help').h
 { const L = ['leve', 'médio', 'alto'], q0 = V.q, show = () => { $('bGfx').textContent = 'Gráficos: ' + (V.auto ? 'auto' : L[V.q]); }; show(); click('bGfx', () => { const c = V.auto ? 2 : V.q - 1; V.auto = c < 0; V.setQ(V.auto ? q0 : c); try { V.auto ? localStorage.removeItem('zr-gfx') : localStorage.setItem('zr-gfx', c); } catch (e) { } show(); }); }
 click('bSnd', () => { Snd.on = !Snd.on; $('bSnd').textContent = Snd.on ? 'Som: sim' : 'Som: não'; });
 click('bSolo', () => { Net.solo(); S.ph = 0; hostStart([['solo', nick(), ch, Prog.skin(ch), 0]], opt.m, opt.p); seenEp = S.ep; show('game'); });
-click('bNew', () => { const A = 'ABCDEFGHJKLMNPRSTUVXZ'; enter(window.ZR_PIN ? '' : Array.from({ length: 4 }, () => A[Math.random() * A.length | 0]).join('')); });
+click('bNew', () => { const A = 'ABCDEFGHJKLMNPRSTUVXZ'; enter(window.ZR_PIN ? '' : [...crypto.getRandomValues(new Uint32Array(7))].map(n => A[n % A.length]).join('')); });
 click('bJoin', () => { const c = $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length < 4) return V.toast('Digite o código da sala.'); enter(c); });
 $('code').onkeydown = e => { if (e.key === 'Enter') $('bJoin').click(); };
 click('bLeave', leave); let quitAt = -9e9; click('quit', () => { const f = S.f[S.me]; if (useTouch && f && !f.pl && S.ph === 1 && now() - quitAt > 2500) { quitAt = now(); $('quit').textContent = 'Sair mesmo?'; setTimeout(() => $('quit').textContent = 'Sair', 2500); return; } quitAt = -9e9; $('quit').textContent = 'Sair'; if (f && S.ph === 1 && S.t > 0 && (!f.pl || f.pl === 99)) Prog.award(f, S.ep, S.md, S.md > 1 ? nTeams() : nAlive()); if (Net.code) { back(); if (!isHost) leave(); } else { isHost = false; S.ph = 0; show('menu'); } });
 click('bSpec', () => { spect = true; $('end').hidden = true; }); click('bBack', back); click('bSkip', () => Cine.skip());
 click('bStart', begin); click('bQuick', quick);
-function begin() { const ps = lobby(); if (!ps.length || S.ph === 1) return; const T = teamsOf(ps); hostStart(ps.map(q => [q.peer, String(q.p.n || 'Jogador').slice(0, 12), q.p.c | 0, q.p.s | 0, T.get(q.peer) ?? -1]), opt.m, opt.p); }
+function begin() { const ps = lobby(); if (!ps.length || S.ph === 1) return; if (Net.mode === 'ws') return Net.go(opt.m, opt.p); const T = teamsOf(ps); hostStart(ps.map(q => [q.peer, String(q.p.n || 'Jogador').slice(0, 12), q.p.c | 0, q.p.s | 0, T.get(q.peer) ?? -1]), opt.m, opt.p); }
 // ---------- Partida rápida ----------
 let hunting = false, due = 0, last_n = 0, wasLead = false;
 async function quick() {
@@ -64,6 +64,7 @@ setInterval(async () => { // sozinho numa sala pública: junta-se a outra que es
   try { const me = Net.code, size = Net.pub, L = (await Net.probe(size, 3, 1300)).find(([c, n]) => c !== me && (n > 1 || c < me)); if (L && Net.code === me && lobby().length === 1 && S.ph !== 1) { Net.leave(); if (!await enter(L[0], size, true)) await enter('', size); } } catch (e) {} finally { hunting = false; }
 }, 4000);
 function autoStart() { // o primeiro da fila conta o tempo da sala pública
+  if (Net.mode === 'ws') { due = now() + (Net.w >= 0 ? Net.w * 1000 : 9000); return; } // o servidor conta o tempo e começa
   const ps = lobby(), me = ps[0]?.me; if (!Net.pub || !Net.code || S.ph === 1 || !me || isHost) { wasLead = false; return; }
   const n = ps.length; if (!wasLead) { wasLead = true; last_n = n; due = now() + (n > 1 ? 10000 : 25000); } if (n > last_n) due = Math.max(now() + 7000, Math.min(due, now() + 12000)); last_n = n; if (n >= MODES[Net.pub].n) due = Math.min(due, now() + 1500);
   const s = Math.max(0, Math.ceil((due - now()) / 1000)); if (Net.mine.w !== s) Net.set({ w: s }); if (due <= now()) { wasLead = false; opt.p = -1; begin(); }
@@ -77,10 +78,11 @@ async function enter(code, pub = 0, hush = false) {
 }
 function leave() { isHost = false; S.ph = 0; S.ep = 0; Net.leave(); try { history.replaceState(null, '', '#'); } catch (e) {} show('menu'); }
 Net.lost = () => { if (!Net.code) return; Net.room = null; leave(); V.toast('A conexão com a sala caiu. Entre de novo com o código.'); };
+Net.cut = () => { show('menu'); V.toast('O servidor interrompeu a partida. Dá para começar outra.'); };
 { let off = false; setInterval(() => { if (Net.code && !Net.up) { off = true; V.toast('Internet oscilou. Voltando para a sala…'); } }, 1000); Net.onback = () => { if (off) V.toast('Conexão de volta!'); off = false; }; }
 click('bInvite', async () => { const url = location.href.split('#')[0] + '#sala-' + Net.code; try { if (navigator.share && matchMedia('(pointer:coarse)').matches) return await navigator.share({ title: 'Zumbi Royale', text: 'Entra na minha sala do Zumbi Royale!', url }); await navigator.clipboard.writeText(url); V.toast('Link da sala copiado. Mande para os amigos!'); } catch (e) { if (e?.name !== 'AbortError') V.toast('Não deu para copiar. Passe o código da sala.'); } });
 function netText() { const ok = Net.mode === 'room' || Net.mode === 'ws'; $('bNew').disabled = $('bJoin').disabled = !ok; $('bQuick').hidden = Net.mode !== 'ws'; $('bSolo').className = Net.mode === 'ws' ? '' : 'go'; $('net').textContent = ok ? 'Jogar agora junta você com quem estiver procurando partida. Para jogar com amigos, crie uma sala e passe o código.' : Net.mode === 'wait' ? 'Conectando o modo com amigos…' : 'Aqui dá para jogar com bots. As salas são só para quem entrou na conta Claude e foi convidado pelo dono do jogo.'; }
-Net.onmode = () => { netText(); const m = /^#sala-([a-z0-9]{4,5})$/.exec(location.hash); if (m && (Net.mode === 'room' || Net.mode === 'ws')) enter(m[1].toUpperCase()); };
+Net.onmode = () => { netText(); const m = /^#sala-([a-z0-9]{4,8})$/.exec(location.hash); if (m && (Net.mode === 'room' || Net.mode === 'ws')) enter(m[1].toUpperCase()); };
 function lobby() { return Net.peers().filter(q => q.p.n || q.p.j).sort((a, b) => (a.p.j || 0) - (b.p.j || 0) || (a.peer < b.peer ? -1 : 1)); }
 let lobbyKey = '';
 function drawLobby() {
@@ -89,12 +91,12 @@ function drawLobby() {
   if (!Net.pub && L && !L.me && Array.isArray(L.p.o) && (L.p.o[0] !== opt.m || L.p.o[1] !== opt.p) && MODES[L.p.o[0]]) setOpt(L.p.o[0], clamp(L.p.o[1] | 0, -1, MAPS.length - 1));
   if (!Net.pub && L?.me && (Net.mine.o?.[0] !== opt.m || Net.mine.o?.[1] !== opt.p)) Net.set({ o: [opt.m, opt.p] });
   const T = opt.m > 1 ? teamsOf(ps) : null, g = T?.get(Net.self); if (g !== undefined && Net.mine.g !== g) Net.set({ g });
-  const hear = group(), key = JSON.stringify([ps.map(q => [q.peer, q.p.n, q.p.c, q.p.v, q.p.l, T?.get(q.peer), Social.speaking(q.peer), Social.muted.has(q.peer)]), hear.length, busy, S.me, opt, L?.p.w, Social.mic]); if (key === lobbyKey) return; lobbyKey = key;
+  const hear = group(), key = JSON.stringify([ps.map(q => [q.peer, q.p.n, q.p.c, q.p.v, q.p.l, T?.get(q.peer), Social.speaking(q.peer), Social.muted.has(q.peer)]), hear.length, busy, S.me, opt, L?.p.w, Net.w, Social.mic]); if (key === lobbyKey) return; lobbyKey = key;
   const li = (t, k = '') => { const e = document.createElement('li'); e.className = k; e.append(t); return e; }, who = q => { const e = li(String(q.p.n || 'Jogador').slice(0, 12) + (q.me ? ' (você)' : ''), Social.speaking(q.peer) ? 'on' : ''), c = CH[clamp(q.p.c | 0, 0, CMAX)], s = document.createElement('small'); e.style.setProperty('--c', c.color); s.textContent = c.short + (q.p.l > 1 ? ' nv. ' + (q.p.l | 0) : ''); if (q.p.v) e.insertAdjacentHTML('beforeend', $('bMic').querySelector('svg').outerHTML); e.append(s); if (!q.me && ws) { const b = document.createElement('button'), m = Social.muted.has(q.peer); b.textContent = m ? 'Ouvir' : 'Calar'; b.onclick = () => Social.mute(q.peer); e.append(b); } return e; };
   const rows = []; if (!T) rows.push(...ps.map(who)); else { const NM = ONE()[0].toUpperCase() + ONE().slice(1); for (let t = 0; t < seats(); t++) { const m = ps.filter(q => T.get(q.peer) === t); if (m.length) rows.push(li(`${NM} ${t + 1}` + (m.length < opt.m ? `, ${opt.m - m.length === 1 ? 'falta 1' : 'faltam ' + (opt.m - m.length)}` : ''), 't'), ...m.map(who)); } if (ps.length > 1 && !busy) { const b = document.createElement('button'), e = li('', 't'); b.textContent = 'Trocar de ' + ONE(); b.onclick = swap; e.append(b); rows.push(e); } rows.push(...ps.filter(q => !T.has(q.peer)).map(who)); }
   $('plist').replaceChildren(...rows);
   $('bStart').hidden = !!Net.pub || (!L?.me && !busy); $('bStart').disabled = busy; $('bStart').textContent = busy ? 'Partida rolando' : 'Começar';
-  $('lhint').textContent = busy ? 'Você entra na próxima partida.' : Net.pub ? (L?.p.w >= 0 ? `Começa em ${L.p.w | 0} s. ` : '') + 'Quem procurar partida cai aqui; bots completam.' : L?.me ? `Bots completam as vagas até ${MODES[opt.m].n}.` : 'Esperando ' + String(L?.p.n || 'o líder').slice(0, 12) + ' começar.';
+  $('lhint').textContent = busy ? 'Você entra na próxima partida.' : Net.pub ? (Net.w >= 0 ? `Começa em ${Net.w} s. ` : '') + 'Quem procurar partida cai aqui; bots completam.' : L?.me ? `Bots completam as vagas até ${MODES[opt.m].n}.` : 'Esperando ' + String(L?.p.n || 'o líder').slice(0, 12) + ' começar.';
   $('chat').hidden = $('f1').hidden = !ws; $('bMic').hidden = !ws || (Net.pub && opt.m === 1); micText();
 }
 function swap() { const ps = lobby(), T = teamsOf(ps), n = seats(), a = T.get(Net.self) ?? 0; for (let k = 1; k < n; k++) { const t = (a + k) % n; if ([...T.values()].filter(x => x === t).length < opt.m) { Net.set({ g: t }); lobbyKey = ''; return; } } V.toast('Os outros times estão cheios.'); }

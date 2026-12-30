@@ -1,0 +1,33 @@
+// O servidor comanda a partida: tentativas de trapaça não passam, e quem joga limpo não é atrapalhado.
+const test = require('node:test'), assert = require('node:assert'), http = require('http'), WebSocket = require('ws');
+process.env.ZR_JOINS = '40'; const srv = http.createServer(), { rooms } = require('../rooms')(srv); let url;
+test.before(() => new Promise(ok => srv.listen(0, () => { url = 'ws://localhost:' + srv.address().port; ok(); })));
+test.after(() => { setTimeout(() => process.exit(), 100); });
+const espera = ms => new Promise(r => setTimeout(r, ms)), chave = () => Array.from({ length: 32 }, () => (Math.random() * 16 | 0).toString(16)).join('');
+const entra = (join, p = {}, extra = {}) => new Promise((ok, bad) => { const w = new WebSocket(url); w.rec = []; w.on('error', bad); w.manda = o => w.send(JSON.stringify(o));
+  w.on('message', d => { const o = JSON.parse(d); if ('W' in o) { w.W = o.W; w.nW = (w.nW || 0) + 1; return; } w.rec.push(o); if (o.at) w.manda({ join, key: chave(), p, ...extra }); if (o.you) { w.id = o.you; w.all = o.all; ok(w); } if (o.full) bad(new Error('cheia')); }); });
+const abre = async (code, md = 1, chs = [0, 0]) => { const a = await entra(code, { n: 'Ana', c: chs[0] }), b = await entra(code, { n: 'Beto', c: chs[1] }); a.manda({ go: [md, 0] }); await espera(120); const R = rooms.get(code), S = R.game.S; return { a, b, R, S, fa: S.f.find(f => f.peer === a.id), fb: S.f.find(f => f.peer === b.id) }; };
+const vale = (S, M, f, x, z) => { S.t = Math.max(S.t, 1); M.g.fill(0); M.alive.fill(0); S.z.clear(); for (const o of S.f) if (!o.peer) o.stun = 1e9; Object.assign(f, { x, z, tx: x, tz: z, hp: 50000 }); };
+const pos = (S, f, w, n, x, z, q) => w.manda({ p: { m: [S.ep, n, Math.round(x * 10), Math.round(z * 10), 0, f.lf, f.fix], ...(q ? { q } : {}) } });
+
+test('só o líder começa, e o servidor completa com bots', async () => { const a = await entra('bbbb1', { n: 'Ana' }), b = await entra('bbbb1', { n: 'Beto', j: 1 }), R = rooms.get('bbbb1');
+  b.manda({ go: [1, 0] }); await espera(80); assert(!R.game, 'quem não é líder começou'); a.manda({ go: [1, 0] }); await espera(200);
+  assert.equal(a.W.f.length, 10); assert.equal(a.W.r.filter(r => r[0]).length, 2); assert(b.nW > 1); a.manda({ go: [1, 0] }); const g = R.game; await espera(60); assert.equal(R.game, g); });
+test('vitória forjada é ignorada', async () => { const { a, b, fb } = await abre('bbbb2'); const F = JSON.parse(JSON.stringify(b.W)); F.hs = 9; F.ph = 2; F.f = F.f.map(() => [0, 0, 0, 0, 0, 0, 0, 1, 0]); b.manda({ p: { W: F } }); b.manda({ W: F }); await espera(150);
+  assert.equal(a.W.ph, 1); assert.equal(fb.pl, 0); assert(!a.rec.some(m => m.p?.W)); });
+test('teleporte e velocidade falsa são recusados', async () => { const { b, S, R, fb } = await abre('bbbb3'); vale(S, R.game.M, fb, -20, 0); pos(S, fb, b, 1, 20, 0); await espera(120); assert(Math.abs(fb.tx + 20) < .1, 'teleportou para ' + fb.tx); assert(fb.fix > 0);
+  const t0 = Date.now(); let x = -20; for (let i = 0; i < 30; i++) { x = fb.tx + 1; pos(S, fb, b, 10 + i, x, 0); await espera(40); } const v = (fb.tx + 20 - 9) / ((Date.now() - t0) / 1000); assert(v < 5.9 * 1.2, 'andou a ' + v.toFixed(1) + ' m/s'); });
+test('não atravessa parede', async () => { const { b, S, R, fb } = await abre('bbbb4'); vale(S, R.game.M, fb, -1, 0); const M = R.game.M, W = 1; for (let k = 0; k < 32; k++) M.g[k * 32 + 16] = W; fb.bud = 9; pos(S, fb, b, 1, 3, 0); await espera(100); assert(fb.tx < 0); });
+test('munição, super e tiro à distância falsos', async () => { const { b, S, R, fa, fb } = await abre('bbbb5', 1, [0, 12]); vale(S, R.game.M, fb, -20, 0); vale(S, R.game.M, fa, 20, 0); fa.stun = 0; fb.sup = 0; await espera(50);
+  pos(S, fb, b, 1, -20, 0, [[1, 1, 180, 0, 79, 50]]); await espera(200); assert.equal(fa.hp, 50000, 'super sem carga'); // super sem estar carregado, ao lado do alvo
+  pos(S, fb, b, 2, -20, 0, [[2, 0, 180, 0, 79, 50]]); await espera(300); assert.equal(fa.hp, 50000, 'atirou de onde não estava');
+  let n = 3; const antes = S.ev.length; for (let k = 0; k < 6; k++) { pos(S, fb, b, n, -20, 0, [1, 2, 3, 4, 5].map(i => [n * 10 + i, 0, -200, 0, 79, 50])); n++; } await espera(120); assert(fb.ammo < 1); assert(S.ev.filter(e => e.v[1] === 's' && e.v[2] === fb.i).length <= 4, 'atirou além da munição'); });
+test('formatos errados não entram nem derrubam a partida', async () => { const { a, b, S, R } = await abre('bbbb6'); const n = a.nW; for (const p of [{ m: 'x' }, { m: [1, 2, null, 3, 4] }, { q: [[{}, 1, 2, 3, 4, 5]] }, { q: 7 }, { n: { a: 1 } }, { c: 1e9 }, { zzz: 'lixo' }, { __proto__: { n: 1 } }]) b.manda({ p }); b.manda({ go: 'x' }); b.manda({ go: [9, 9] });
+  await espera(250); assert(a.nW > n); assert(R.game && S.ph === 1); const p = R.get(b.id).p; assert.equal(p.n, 'Beto'); assert(!('zzz' in p) && !('q' in p)); });
+test('posição e tiros não são espalhados; o resto sim', async () => { const { a, b, S, fb } = await abre('bbbb7'); const n = a.rec.length; pos(S, fb, b, 1, fb.x, fb.z); await espera(60); assert(!a.rec.slice(n).some(m => m.peer)); b.manda({ p: { l: 5 } }); await espera(60); const m = a.rec.slice(n).find(m => m.peer); assert.equal(m.p.l, 5); assert(!m.p.m); });
+test('enxurrada de estado é contida', async () => { const a = await entra('bbbb8'), b = await entra('bbbb8'); const n = a.rec.length; for (let i = 0; i < 500; i++) b.manda({ p: { l: i } }); await espera(200); assert(a.rec.length - n <= 135, 'passaram ' + (a.rec.length - n)); assert.equal(b.readyState, 1); for (let i = 0; i < 1500; i++) if (b.readyState === 1) b.manda({ p: { l: i } }); await espera(200); assert.notEqual(b.readyState, 1); });
+test('jogar limpo com internet instável não gera correção', async () => { const { b, S, R, fb } = await abre('bbbb9', 1, [0, 6]); vale(S, R.game.M, fb, -24, 0); fb.fix = 0; let x = -24, z = 0, dir = 1, n = 1; const t0 = performance.now(); let last = t0, fila = [];
+  while (performance.now() - t0 < 5000) { await espera(50); const t = performance.now(), dt = (t - last) / 1000; last = t; x += 7 * dt * dir; if (Math.abs(x) > 24) { dir = -dir; x += 7 * dt * dir; } fila.push([n++, x]); if (Math.random() < .12) await 0; else if (Math.random() < .5) { for (const [k, X] of fila) pos(S, fb, b, k, X, z); fila = []; } }
+  assert.equal(fb.fix, 0); assert(Math.abs(fb.tx - x) < 5); });
+test('todo mundo sai: a partida some da memória', async () => { const { a, b } = await abre('bbbc1'); a.manda({ bye: 1 }); b.manda({ bye: 1 }); await espera(80); assert(!rooms.has('bbbc1')); });
+test('adivinhar códigos esbarra no limite de entradas', async () => { let ok = 0, no = 0; for (let i = 0; i < 40; i++) await entra('cc' + i).then(w => { ok++; w.close(); }, () => no++); assert(no > 5, 'nenhuma recusada'); });

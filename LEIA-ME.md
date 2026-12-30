@@ -24,3 +24,9 @@ Abra http://localhost:3000 (ou http://IP-DO-COMPUTADOR:3000 em outro aparelho do
 ## Publicar no Render
 No Render: New > Blueprint > escolha este repositório > Apply. O arquivo `render.yaml` já traz a configuração.
 Use uma única instância: as salas ficam na memória do servidor.
+
+## Quem comanda a partida
+
+Nas salas, o servidor (`partida.js`) roda as regras de `public/data.js` e `public/sim.js` e confere posição e tiros. Os aparelhos só mandam onde estão e quando atiram. No jogo só com bots, o próprio aparelho faz isso.
+
+Testes: `npm install && npm test`.

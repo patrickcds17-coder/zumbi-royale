@@ -1,7 +1,7 @@
 'use strict';
 // ---------- Estado e simulação ----------
-// Quem é "host" simula bots, horda, dano, gás e caixões, e publica retratos (15/s).
-// Cada jogador manda a própria posição e seus tiros. Se o host some, outro aparelho assume do último retrato.
+// Quem é "host" simula bots, horda, dano, gás e caixões, e publica retratos (15/s): o servidor (partida.js) nas salas,
+// ou este aparelho no jogo com bots. Cada jogador manda a própria posição e seus tiros, e o host confere os dois.
 const S = { ph: 0, ep: 0, hs: 0, tk: 0, t: 0, r: [], f: [], z: new Map(), p: new Map(), d: [], ev: [], me: -1, md: 1, mp: 0 };
 const BACK_T = 12, BACK_END = 115; // em equipe, quem cai volta depois de 12 s se alguém do time estiver de pé
 const team = i => i / S.md | 0, mate = (a, b) => a >= 0 && b >= 0 && team(a) === team(b); // inclui o próprio
@@ -21,7 +21,7 @@ function resetState(roster, seed, md = 1, mp = 0) {
   S.md = md; S.mp = mp; if (M.seed !== seed || M.map !== mp || M.size !== md) genMap(seed, mp, md); else M.alive.fill(1);
   S.sd = seed; S.r = roster; S.clip = S.kill = null; S.ff = false; recs = []; shots = []; S.z.clear(); S.p.clear(); S.d = []; S.ev = []; P = []; hits.clear(); lastEv = 0;
   S.f = roster.map(([peer, name, ch, sk], i) => ({ i, peer, sk: clamp(sk | 0, 0, 3), dn: 0, lf: 0, back: 0, name: String(name).slice(0, 12), ch: clamp(ch | 0, 0, CMAX), slow: 0, buf: 0, bfx: '', cmb: 0, step: null, burn: null, rv: 0, x: M.spawns[i][0], z: M.spawns[i][1], a: Math.atan2(-M.spawns[i][0], -M.spawns[i][1]),
-    hp: CH[clamp(ch | 0, 0, CMAX)].hp, sup: 0, br: 0, ki: 0, pl: 0, ammo: 3, cd: 0, rev: 0, hurt: -9, stun: 0, dash: null, act: now() + 6000, k: -1, qn: 0, bot: !peer, ai: { t: 0 }, tx: M.spawns[i][0], tz: M.spawns[i][1], ta: 0 }));
+    hp: CH[clamp(ch | 0, 0, CMAX)].hp, sup: 0, br: 0, ki: 0, pl: 0, ammo: 3, cd: 0, rev: 0, hurt: -9, stun: 0, dash: null, act: now() + 6000, bud: 3, fix: 0, sc: 0, k: -1, qn: 0, bot: !peer, ai: { t: 0 }, tx: M.spawns[i][0], tz: M.spawns[i][1], ta: 0 }));
   S.me = roster.findIndex(r => r[0] && r[0] === Net.self);
   FX.newMatch();
 }
@@ -45,7 +45,7 @@ function encode() {
   S.tk++;
   for (const [k, v] of hits) { const [a, b, c] = k.split(':'); ev(['h', +a, +b, Math.round(v), +c]); } hits.clear();
   const w = { ep: S.ep, hs: S.hs, tk: S.tk, ph: S.ph, sd: S.sd, md: S.md, mp: S.mp, t: Math.round(S.t * 100), r: S.r,
-    f: S.f.map(f => [r10(f.x), r10(f.z), Math.round(f.a * 50), Math.round(f.hp), Math.round(f.sup), f.br, f.ki, f.pl, (f.bot && f.peer ? 1 : 0) | (f.stun > S.t ? 2 : 0) | (f.rev > S.t ? 4 : 0) | (f.dash ? 8 : 0) | (f.burn ? 16 : 0) | (f.slow > S.t ? 32 : 0) | (f.rv ? 64 : 0) | (f.dn ? 128 : 0) | (f.lf & 63) << 8]),
+    f: S.f.map(f => [r10(f.x), r10(f.z), Math.round(f.a * 50), Math.round(f.hp), Math.round(f.sup), f.br, f.ki, f.pl, (f.bot && f.peer ? 1 : 0) | (f.stun > S.t ? 2 : 0) | (f.rev > S.t ? 4 : 0) | (f.dash ? 8 : 0) | (f.burn ? 16 : 0) | (f.slow > S.t ? 32 : 0) | (f.rv ? 64 : 0) | (f.dn ? 128 : 0) | (f.lf & 63) << 8 | (f.fix & 63) << 14]),
     z: [...S.z.values()].map(z => [z.id, z.ty, r10(z.x), r10(z.z), Math.round(z.hp), ...(z.o >= 0 ? [z.o] : [])]),
     c: M.alive.join(''), p: [...S.p.values()].slice(-26).map(p => [p.id, r10(p.x), r10(p.z)]),
     d: S.d.map(d => [d.id, r10(d.x), r10(d.z), r10(d.r), r10(d.end), d.fire ? 1 : 0]) };
@@ -64,7 +64,7 @@ function decode(w) {
     const f = S.f[i]; if (!f) return; const was = f.pl;
     f.tx = a[0] / 10; f.tz = a[1] / 10; f.ta = a[2] / 50; f.hp = a[3]; if (!(i === S.me && f.supLock > now())) f.sup = a[4]; f.br = a[5]; f.ki = a[6]; f.pl = a[7]; f.dn = a[8] & 128; if (was !== 99 && f.pl === 99) f.back = S.t + BACK_T;
     f.bot = !f.peer || !!(a[8] & 1); f.stun = a[8] & 2 ? S.t + .3 : 0; f.burn = a[8] & 16 ? f.burn || { end: 0 } : null; f.slow = a[8] & 32 ? S.t + .3 : 0; f.rv = a[8] & 64; if (a[8] & 4) f.rev = Math.max(f.rev, S.t + .3); else f.rev = Math.min(f.rev, S.t + .3); if (i !== S.me) f.dashing = !!(a[8] & 8);
-    const lf = a[8] >> 8; if (lf !== f.lf && !fresh) { FX.back(f, f.tx, f.tz); f.ammo = 3; f.dash = f.step = null; } if (fresh || lf !== f.lf || (i === S.me && f.bot)) { f.lf = lf; f.x = f.tx; f.z = f.tz; f.a = f.ta; }
+    const lf = a[8] >> 8 & 63, fix = a[8] >> 14; if (fix !== f.fix) { f.fix = fix; if (i === S.me) { f.x = f.tx; f.z = f.tz; } } if (lf !== f.lf && !fresh) { FX.back(f, f.tx, f.tz); f.ammo = 3; f.dash = f.step = null; } if (fresh || lf !== f.lf || (i === S.me && f.bot)) { f.lf = lf; f.x = f.tx; f.z = f.tz; f.a = f.ta; }
     if (!was && f.pl && !live(f) && !fresh) FX.death(f);
   });
   const ids = new Set(w.z.map(a => a[0]));
@@ -115,7 +115,7 @@ function fire(f, sup, x, z, a, dist) {
     if (w.fx === 'luck') for (let i = 0; i < 9; i++) { const A = i * .7 + a; P.push({ by: f.i, w: { vis: ['burger', 'flask', 'medkit', 'can', 'brick'][i % 5], lob: 1, sp: 7, d: 0, r: .3 }, x, z, a: A, dx: Math.sin(A), dz: Math.cos(A), wait: 0, trav: 0, max: 2.6 + i % 3, hit: null, pow: 0, s: i }); }
     if (isHost && S.ph === 1 && c.pas === 'luck') luck(f);
     if (w.fx === 'vanish') { f.rev = 0; FX.boom(x, z, w.r, 1); }
-    if (w.fx === 'dash' || w.dash) { const L = clamp(dist, 3, w.rg), T0 = w.low ? .55 : .42; f.dash = { vx: Math.sin(a) * L / T0, vz: Math.cos(a) * L / T0, t: T0, T: T0 }; }
+    if (w.fx === 'dash' || w.dash) { const L = clamp(dist, 3, w.rg), T0 = w.low ? .55 : .42; f.dash = { vx: Math.sin(a) * L / T0, vz: Math.cos(a) * L / T0, t: T0, T: T0 }; if (isHost) allow(f, L * 1.1); }
     else if (w.fx !== 'spin') {
       FX.boom(x, z, w.r, w.bc ?? (w.fx === 'heal' ? 2 : 1));
       if (isHost && w.fx === 'summon') for (let i = 0; i < 3; i++) { const t = a + (i - 1) * .9, q = { x: f.x, z: f.z }; for (let k = 0; k < 4; k++) slide(q, Math.sin(t) * .45, Math.cos(t) * .45, .5); const id = nid++; S.z.set(id, { id, ty: 3, o: f.i, end: S.t + ALLY_T, x: q.x, z: q.z, tx: q.x, tz: q.z, a, hp: ZT[3].hp, cd: 0, ai: 0, wx: q.x, wz: q.z }); }
@@ -125,6 +125,7 @@ function fire(f, sup, x, z, a, dist) {
   }
   if (w.beam) { if (w.hold) { f.buf = S.t + w.hold; f.bfx = 'beam'; } P.push({ by: f.i, w, x, z, a, wait: w.wait, left: w.beam, pow: power(f) }); return; }
   if (isHost && S.ph === 1 && c.pas === 'luck') luck(f);
+  if (w.step && isHost) allow(f, w.step * 1.1);
   if (w.step) f.step = { vx: Math.sin(a) * w.step / .12, vz: Math.cos(a) * w.step / .12, t: .12 };
   if (w.arc) { P.push({ by: f.i, w, arc: big ? TAU : w.arc, x, z, a, wait: .08, pow: power(f) * (big ? 1.4 : 1) }); return; }
   if (w.rand) w = w.rand[Math.abs(r10(x) * 7 + r10(z) * 13 + Math.round(a * 50) * 3) % w.rand.length]; // mesmo sorteio em todos os aparelhos
@@ -176,7 +177,7 @@ function beam(p) {
 function knock(k, id, x, z, pow) { // só host. pow > 0 empurra, < 0 puxa; quem anda é o aparelho do dono
   const o = k ? S.z.get(id) : S.f[id]; if (!o || o.pl) return; const dx = o.x - x, dz = o.z - z, l = hyp(dx, dz) || 1, D = pow < 0 ? -Math.min(-pow, Math.max(0, l - 1.5)) : pow; if (Math.abs(D) < .1) return;
   if (k) { const q = D * (o.ty === 2 ? .3 : 1) / 6 / l; for (let i = 0; i < 6; i++) slide(o, dx * q, dz * q, Math.min(ZT[o.ty].r, .9)); }
-  else if (CH[o.ch].pas !== 'heavy' && !active(o, 'guard') && !active(o, 'revive')) ev(['v', id, r10(dx / l * D), r10(dz / l * D)]);
+  else if (CH[o.ch].pas !== 'heavy' && !active(o, 'guard') && !active(o, 'revive')) { allow(o, Math.abs(D) * 1.1); ev(['v', id, r10(dx / l * D), r10(dz / l * D)]); }
 }
 function push(x, z, r, by, pow) { for (const f of S.f) if (!f.pl && !mate(f.i, by) && hyp(f.x - x, f.z - z) < r) knock(0, f.i, x, z, pow); for (const q of [...S.z.values()]) if (!mate(q.o ?? -1, by) && hyp(q.x - x, q.z - z) < r) knock(1, q.id, x, z, pow); }
 function luck(f) { // Azar Sempre: às vezes corre, cura ou confunde quem está perto
@@ -258,10 +259,12 @@ function sendMe() {
   const f = S.f[S.me]; if (!f || isHost) return;
   if (my.ep !== S.ep) { my.ep = S.ep; my.q = []; my.n = 0; }
   if (!my.dirty && now() - my.at < 50) return; my.at = now(); my.dirty = false;
-  Net.set({ m: [S.ep, ++my.k, r10(f.x), r10(f.z), Math.round(f.a * 50), f.lf], q: my.q });
+  Net.set({ m: [S.ep, ++my.k, r10(f.x), r10(f.z), Math.round(f.a * 50), f.lf, f.fix], q: my.q });
 }
 
 // ---------- Passo do host ----------
+const through = (x, z, X, Z) => { const n = Math.ceil(hyp(X - x, Z - z) / .4); for (let i = 1; i < n; i++) if (solid(lerp(x, X, i / n), lerp(z, Z, i / n))) return true; return false; };
+const allow = (f, d) => { f.bud += d; f.xtra = (f.xtra || 0) + d; }; // folga de deslocamento por salto, avanço ou empurrão
 function hostStep(dt, peers) {
   const h = hostT;
   if (S.ph === 1) {
@@ -271,12 +274,14 @@ function hostStep(dt, peers) {
       const q = peers.find(p => p.peer === f.peer), m = q?.p.m;
       if (Array.isArray(m) && m[0] === S.ep) {
         if (m[1] !== f.k) { f.k = m[1]; if (f.act < now()) f.act = now(); else if (f.act > now() + 100) f.act = now();
-          if (!f.pl && !f.bot && ((m[5] | 0) === f.lf || S.t > f.back + 3)) { const x = m[2] / 10, z = m[3] / 10; if (isFinite(x + z) && Math.abs(x) < HALF && Math.abs(z) < HALF) { f.tx = x; f.tz = z; f.ta = m[4] / 50 || 0; } } }
+          if (!f.pl && !f.bot && ((m[5] | 0) === f.lf || S.t > f.back + 3)) { const x = m[2] / 10, z = m[3] / 10; if ((m[6] | 0) === f.fix && isFinite(x + z)) { const d = hyp(x - f.tx, z - f.tz); if (d > f.bud + .4 || solid(x, z) || (d >= 2 && through(f.tx, f.tz, x, z))) f.fix = (f.fix + 1) & 63; else { f.bud -= d; f.tx = x; f.tz = z; f.ta = m[4] / 50 || 0; } } } }
+        f.bud = Math.min(speed(f) + 3 + (f.xtra || 0), f.bud + (f.stun > S.t ? 0 : speed(f) * 1.15 * dt)); f.xtra = Math.max(0, (f.xtra || 0) - dt * 8); f.sc = f.stun > S.t ? f.sc + dt : 0;
         for (const s of Array.isArray(q.p.q) ? q.p.q : []) if (s[0] > f.qn) {
-          f.qn = s[0]; if (f.pl || f.bot || S.t < 0) continue;
+          f.qn = s[0]; if (f.pl || f.bot || S.t < 0 || f.sc > .35) continue;
           if (s[1] ? f.sup < 99 : f.ammo < .5) continue;
           if (s[1]) f.sup = 0; else f.ammo -= 1;
-          if (hyp(s[2] / 10 - f.tx, s[3] / 10 - f.tz) < 6) ev(['s', f.i, s[1] ? 1 : 0, s[2], s[3], s[4], s[5]]);
+          const far = hyp(s[2] / 10 - f.tx, s[3] / 10 - f.tz) > 2.5 || through(f.tx, f.tz, s[2] / 10, s[3] / 10); // tiro longe do corpo sai de onde o corpo está
+          ev(['s', f.i, s[1] ? 1 : 0, far ? r10(f.tx) : s[2], far ? r10(f.tz) : s[3], s[4], s[5]]);
         }
       }
       const was = f.bot; f.bot = !q || now() - f.act > 4000; if (was && !f.bot) { f.tx = f.x; f.tz = f.z; }
@@ -378,6 +383,12 @@ function botStep(f, dt) {
 let hostSeen = 0, seenKey = '';
 function netStep() { // escolhe o retrato vigente, assume o host se ele sumiu
   const ps = Net.peers(); let best = null;
+  if (Net.mode === 'ws') { // quem comanda é o servidor
+    const W = Net.room?.W, key = W && W.ep + ':' + W.tk;
+    if (W && key !== seenKey) { seenKey = key; hostSeen = now(); try { decode(W); } catch (e) { console.warn('retrato inválido', e); } }
+    if (!Net.up || document.hidden) hostSeen = now(); if (S.ph === 1 && now() - hostSeen > (W ? 8000 : 1500)) { S.ph = 0; Net.cut(); }
+    return ps;
+  }
   for (const q of ps) { const W = q.p.W; if (q.me || !W || typeof W !== 'object' || !Array.isArray(W.f) || !Array.isArray(W.r) || !Array.isArray(W.z)) continue;
     if (!best || W.ep > best.W.ep || (W.ep === best.W.ep && (W.hs > best.W.hs || (W.hs === best.W.hs && q.peer < best.peer)))) best = { W, peer: q.peer }; }
   if (best) {

@@ -23,6 +23,8 @@ const Net = {
     }
     this.code = code; return code;
   },
+  token: async () => null, known: false, onprize: () => {},
+  async auth() { const r = this.room, w = r?.ws; if (this.mode !== 'ws' || w?.readyState !== 1) return; let t = null; try { t = await this.token(); } catch (e) { return; } if (this.room !== r || r.ws !== w || w.readyState !== 1) return; if (!t) this.known = false; w.send(JSON.stringify({ tk: t })); },
   lost: () => {}, cut: () => {}, w: -1, onsay: () => {}, onvoice: () => {}, pub: 0,
   get url() { return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + window.ZR_WS; },
   // Partida rápida: pergunta a várias cópias do servidor quais salas públicas esperam gente
@@ -74,10 +76,12 @@ const Net = {
             this.pub = m.pub || 0; this.w = m.w ?? -1; { const p = m.all.find(q => q[0] === m.you)?.[1]; if (p) this.mine.j = p.j; }
             clearTimeout(slow); tries = 0; const old = room.ws; room.ws = ws; if (old && old !== ws) quiet(old);
             const back = done && !room.up; born = Date.now(); this.self = m.you; this.room = room; room.map.clear(); for (const [k, p] of m.all) room.map.set(k, p); room.up = true;
-            if (done) ws.send(JSON.stringify({ p: this.mine })); if (this.vt?.length) ws.send(JSON.stringify({ vt: this.vt })); if (back) this.onback(); done = true; ok(code);
+            if (done) ws.send(JSON.stringify({ p: this.mine })); if (this.vt?.length) ws.send(JSON.stringify({ vt: this.vt })); if (back) this.onback(); done = true; ok(code); this.auth();
           } else if (ws !== room.ws) return;
           else if ('W' in m) room.W = m.W;
           else if ('w' in m) this.w = m.w;
+          else if ('ct' in m) this.known = !!m.ct;
+          else if (m.pr) this.onprize(m.pr);
           else if (m.from) this.onsay(m.from, m.say);
           else if (m.left) room.map.delete(m.left);
           else if (m.peer) room.map.set(m.peer, m.p);
@@ -111,7 +115,7 @@ const Net = {
     else this.room.presence(patch).catch(() => {});
   },
   leave() {
-    const r = this.room; this.room = null; this.code = null; this.self = 'solo'; this.mine = {}; this.pub = 0; this.vt = null;
+    const r = this.room; this.room = null; this.code = null; this.self = 'solo'; this.mine = {}; this.pub = 0; this.vt = null; this.known = false;
     if (r?.leave) try { r.leave()?.catch?.(() => {}); } catch (e) {}
     else if (r) r.presence({ n: null, c: null, j: null, W: null, m: null, q: null, k: null }).catch(() => {});
   },

@@ -8,7 +8,7 @@ const touch = matchMedia('(pointer:coarse)').matches; let useTouch = touch;
 
 // ---------- Menu ----------
 $('nick').value = LS.get('nick') || 'Zumbi' + (Math.random() * 90 + 10 | 0);
-$('nick').oninput = e => { LS.set('nick', e.target.value); };
+let nickT; $('nick').oninput = e => { LS.set('nick', e.target.value); clearTimeout(nickT); if (Prog.conta) nickT = setTimeout(() => Conta.nick(nick()), 1200); };
 const nick = () => ($('nick').value.trim() || 'Zumbi').slice(0, 12);
 function pickChar(i) {
   ch = i; LS.set('fighter', CH[i].short); const c = CH[i]; [...$('chars').children].forEach((b, k) => b.setAttribute('aria-pressed', k === i));
@@ -21,6 +21,19 @@ function drawProg() {
   Prog.SKINS.forEach((s, k) => { const b = document.createElement('button'), ok = n >= s.lv; b.style.setProperty('--k', s.c); b.textContent = ok ? s.n : 'Nível ' + s.lv; b.className = ok ? '' : 'no'; b.setAttribute('aria-pressed', Prog.skin(ch) === k); b.setAttribute('aria-label', s.n + (ok ? '' : ', abre no nível ' + s.lv)); b.onclick = () => { Snd.init(); if (Prog.choose(ch, k)) { Snd.play('ui'); drawProg(); if (Net.code) Net.set({ s: k }); } else V.toast(`O visual ${s.n} abre no nível ${s.lv} de ${CH[ch].short}.`); }; $('skins').append(b); });
   $('tro').textContent = '🏆 ' + Prog.d.tro;
 }
+// ---------- Conta ----------
+let prizeNow = null, wasIn = false, delAt = -9e9;
+function drawConta() {
+  const st = Conta.state, inn = st === 'dentro', d = Prog.d, box = (n, t) => { const e = document.createElement('div'), b = document.createElement('b'); b.textContent = n; e.append(b, t); return e; };
+  $('bConta').hidden = !Conta.on; $('bConta').textContent = inn ? 'Conta' : st === 'abrindo' ? 'Entrando…' : 'Entrar';
+  $('coT').textContent = inn ? nick() : 'Sua conta'; $('coS').hidden = !inn; $('coS').replaceChildren(box(d.tro, 'troféus'), box(d.win, 'vitórias'), box(d.games, 'partidas'), box(d.kills, 'eliminações'));
+  $('coP').textContent = inn ? 'Seu progresso está guardado e aparece em qualquer aparelho em que você entrar.' : st === 'abrindo' ? 'Entrando na conta…' : st === 'falha' ? 'Não deu para falar com a conta agora. Você pode jogar normalmente; o progresso fica neste aparelho.' : 'Entre para guardar troféus, níveis e visuais e continuar em outro aparelho. É opcional: dá para jogar sem conta.';
+  $('bCoIn').hidden = inn || st === 'abrindo'; $('bCoIn').textContent = st === 'falha' ? 'Tentar de novo' : 'Entrar com Google'; $('coR').hidden = !inn && st !== 'falha'; $('bCoDel').hidden = !inn; $('bCoDel').textContent = 'Apagar conta';
+  const im = Conta.canImport(); $('bCoImp').hidden = !im; $('coH').hidden = !inn; $('coH').textContent = im ? 'Só dá para trazer uma vez, com limite de 300 troféus e nível 7 por personagem.' : 'As partidas em sala e em Jogar agora contam para a conta. Partidas só com bots não contam.';
+}
+Conta.note = t => V.toast(t);
+Conta.change = () => { const inn = Conta.state === 'dentro'; if (inn && !wasIn) { $('nick').value = Conta.perfil.apelido; LS.set('nick', Conta.perfil.apelido); if (Conta.canImport()) $('conta').hidden = false; } if (inn !== wasIn) { wasIn = inn; Net.auth(); if (Net.code) Net.set({ n: nick() }); } drawConta(); pickChar(ch); if (Net.code) Net.set({ l: Prog.level(ch) }); };
+Net.token = () => Conta.token(); Net.onprize = r => { prizeNow = r; if (r.perfil) Conta.take(r.perfil); prize(S.f[S.me]); };
 // ---------- Modo, mapa e times ----------
 const opt = { m: clamp(+LS.get('mode') || 1, 1, 3), p: LS.get('map') === null ? -1 : clamp(+LS.get('map'), -1, MAPS.length - 1) };
 $('map').append(...['Mapa surpresa', ...MAPS.map(m => m.name)].map((n, i) => { const o = document.createElement('option'); o.value = i - 1; o.textContent = n; return o; }));
@@ -40,16 +53,27 @@ function group() {
   const T = teamsOf(ps), k = id => { const i = on ? S.r.findIndex(r => r[0] === id) : -1; return i >= 0 ? 'p' + (i / size | 0) : on ? 'fora' : 'l' + T.get(id); }, mine = k(Net.self); if (mine === 'lundefined') return [];
   return ps.filter(q => !q.me && k(q.peer) === mine).map(q => q.peer);
 }
+const showPrize = me => { // com conta, quem calcula e grava é o servidor
+  const r = prizeNow, e = $('eP'); if (!Net.code) e.textContent = 'Partidas só com bots não contam para a conta.';
+  else if (r?.t !== undefined) { const nv = Prog.SKINS.find(s => s.lv > r.antes && s.lv <= r.nivel); e.textContent = `${r.t >= 0 ? '+' : ''}${r.t} troféus, +${r.x} de experiência` + (r.nivel > r.antes ? `. ${CH[me.ch].short} subiu para o nível ${r.nivel}!` : '') + (nv ? ` Visual novo: ${nv.n}.` : ''); }
+  else if (r?.repetida) e.textContent = 'Esta partida já estava guardada na sua conta.';
+  else e.textContent = r || !Net.known ? 'Não deu para guardar esta partida na conta.' : 'Guardando o prêmio na sua conta…';
+};
 let toastT; V.toast = t => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $('toast').hidden = true, 3500); };
 const click = (id, f) => $(id).onclick = () => { Snd.init(); Snd.play('ui'); f(); };
 click('bHelp', () => $('help').hidden = false); click('bOk', () => { $('help').hidden = true; LS.set('help', 1); });
 { const L = ['leve', 'médio', 'alto'], q0 = V.q, show = () => { $('bGfx').textContent = 'Gráficos: ' + (V.auto ? 'auto' : L[V.q]); }; show(); click('bGfx', () => { const c = V.auto ? 2 : V.q - 1; V.auto = c < 0; V.setQ(V.auto ? q0 : c); try { V.auto ? localStorage.removeItem('zr-gfx') : localStorage.setItem('zr-gfx', c); } catch (e) { } show(); }); }
+click('bConta', () => { drawConta(); $('conta').hidden = false; }); click('bCoOk', () => $('conta').hidden = true);
+click('bCoIn', () => Conta.state === 'falha' ? Conta.load(nick()) : Conta.login().catch(() => V.toast('Este navegador não deixou abrir a entrada do Google.')));
+click('bCoOut', () => Conta.logout());
+click('bCoImp', async () => { $('bCoImp').disabled = true; try { await Conta.import(); V.toast('Progresso trazido para a conta!'); } catch (e) { V.toast('Não deu para trazer agora. Tente de novo.'); } $('bCoImp').disabled = false; });
+click('bCoDel', async () => { if (now() - delAt > 5000) { delAt = now(); $('bCoDel').textContent = 'Apagar tudo mesmo?'; setTimeout(() => $('bCoDel').textContent = 'Apagar conta', 5000); return; } delAt = -9e9; try { await Conta.erase(); V.toast('Conta e progresso apagados.'); } catch (e) { V.toast('Não deu para apagar agora. Tente de novo.'); } });
 click('bSnd', () => { Snd.on = !Snd.on; $('bSnd').textContent = Snd.on ? 'Som: sim' : 'Som: não'; });
 click('bSolo', () => { Net.solo(); S.ph = 0; hostStart([['solo', nick(), ch, Prog.skin(ch), 0]], opt.m, opt.p); seenEp = S.ep; show('game'); });
 click('bNew', () => { const A = 'ABCDEFGHJKLMNPRSTUVXZ'; enter(window.ZR_PIN ? '' : [...crypto.getRandomValues(new Uint32Array(7))].map(n => A[n % A.length]).join('')); });
 click('bJoin', () => { const c = $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length < 4) return V.toast('Digite o código da sala.'); enter(c); });
 $('code').onkeydown = e => { if (e.key === 'Enter') $('bJoin').click(); };
-click('bLeave', leave); let quitAt = -9e9; click('quit', () => { const f = S.f[S.me]; if (useTouch && f && !f.pl && S.ph === 1 && now() - quitAt > 2500) { quitAt = now(); $('quit').textContent = 'Sair mesmo?'; setTimeout(() => $('quit').textContent = 'Sair', 2500); return; } quitAt = -9e9; $('quit').textContent = 'Sair'; if (f && S.ph === 1 && S.t > 0 && (!f.pl || f.pl === 99)) Prog.award(f, S.ep, S.md, S.md > 1 ? nTeams() : nAlive()); if (Net.code) { back(); if (!isHost) leave(); } else { isHost = false; S.ph = 0; show('menu'); } });
+click('bLeave', leave); let quitAt = -9e9; click('quit', () => { const f = S.f[S.me]; if (useTouch && f && !f.pl && S.ph === 1 && now() - quitAt > 2500) { quitAt = now(); $('quit').textContent = 'Sair mesmo?'; setTimeout(() => $('quit').textContent = 'Sair', 2500); return; } quitAt = -9e9; $('quit').textContent = 'Sair'; if (f && S.ph === 1 && S.t > 0 && (!f.pl || f.pl === 99)) Prog.award(f, S.ep, S.md, S.md > 1 ? nTeams() : nAlive()); if (Net.code) { back(); if (!isHost) { leave(); if (Prog.conta) setTimeout(() => Conta.load(nick()), 3000); } } else { isHost = false; S.ph = 0; show('menu'); } });
 click('bSpec', () => { spect = true; $('end').hidden = true; }); click('bBack', back); click('bSkip', () => Cine.skip());
 click('bStart', begin); click('bQuick', quick);
 function begin() { const ps = lobby(); if (!ps.length || S.ph === 1) return; if (Net.mode === 'ws') return Net.go(opt.m, opt.p); const T = teamsOf(ps); hostStart(ps.map(q => [q.peer, String(q.p.n || 'Jogador').slice(0, 12), q.p.c | 0, q.p.s | 0, T.get(q.peer) ?? -1]), opt.m, opt.p); }
@@ -236,7 +260,7 @@ function texts() {
     setTimeout(() => { if (screen === 'game' && shownEnd === 1 && !spect) { $('rank').hidden = true; $('end').hidden = false; if (first || mine === 1) Snd.play(mine === 1 ? 'win' : 'lose'); } }, 900); }
 }
 
-function prize(me) { const a = me && Prog.award(me, S.ep, S.md, me.pl); if (a) { $('eP').textContent = `${a.t >= 0 ? '+' : ''}${a.t} troféus, +${a.x} de experiência` + (a.up ? `. ${CH[me.ch].short} subiu para o nível ${a.up}!` : '') + (a.skin ? ` Visual novo: ${a.skin}.` : ''); } $('eP').hidden = !me; }
+function prize(me) { if (me && Prog.conta) { showPrize(me); $('eP').hidden = false; return; } const a = me && Prog.award(me, S.ep, S.md, me.pl); if (a) { $('eP').textContent = `${a.t >= 0 ? '+' : ''}${a.t} troféus, +${a.x} de experiência` + (a.up ? `. ${CH[me.ch].short} subiu para o nível ${a.up}!` : '') + (a.skin ? ` Visual novo: ${a.skin}.` : ''); } $('eP').hidden = !me; }
 function ranking() { // painel do pódio: os 3 primeiros e a minha colocação
   if (S.md > 1) return rankTeams(); prize(S.f[S.me]);
   const me = S.f[S.me], top = [...S.f].sort((a, b) => a.pl - b.pl).slice(0, 3), el = (t, s) => { const e = document.createElement(t); e.textContent = s; return e; };
@@ -257,7 +281,7 @@ let last = now(), slow = 0, frames = 0;
 function resize() { Pad.measure(); W = innerWidth; H = innerHeight; DPR = Math.min(devicePixelRatio || 1, 2); hud.width = W * DPR; hud.height = H * DPR; V.resize(); } addEventListener('resize', resize); resize();
 function tick(dt, draw) {
   const peers = Net.code ? netStep() : Net.peers();
-  if (S.ph === 1 && S.ep !== seenEp && Net.code) { seenEp = S.ep; if (S.me >= 0) show('game'); }
+  if (S.ph === 1 && S.ep !== seenEp && Net.code) { seenEp = S.ep; prizeNow = null; if (S.me >= 0) show('game'); }
   let A = null;
   if (S.ph) { let left = dt; while (left > 1e-4) { const d = Math.min(left, .034); left -= d; if (S.ph === 1) S.t += d; const me = S.f[S.me]; if (me && !(me.bot && !isHost)) A = control(me, d) || A; stepProj(V.ci ? d * V.ci.rate : d); if (isHost) hostStep(d, peers); else if (Net.code) clientStep(d); } sendMe(); }
   if (isHost && S.ff) for (const t0 = now(); S.ff && S.ph === 1 && now() - t0 < 9;) { S.t += .034; stepProj(.034); hostStep(.034, peers); }
@@ -277,6 +301,6 @@ setInterval(() => { if (document.hidden && Net.code && now() - last > 200) { con
 
 V.portraits().forEach((c, i) => { const b = document.createElement('button'), s = document.createElement('span'); b.style.background = CH[i].color; s.textContent = CH[i].short; b.append(c, s); if (CH[i].title) { b.className = 'new'; } b.setAttribute('aria-label', CH[i].name + (CH[i].title ? ', novo' : '')); b.onclick = () => { Snd.init(); Snd.play('ui'); pickChar(i); }; $('chars').append(b); });
 setOpt(opt.m, opt.p); pickChar(ch); $('chars').children[ch].scrollIntoView({ block: 'nearest', inline: 'center' }); show('menu'); $('load').remove(); if (!LS.get('help')) $('help').hidden = false;
-netText(); requestAnimationFrame(frame); Net.init();
+netText(); requestAnimationFrame(frame); Conta.start(nick); Net.init();
 window.ZR = { S, M, Net, my, tick, get isHost() { return isHost; }, get P() { return P; }, autoAim, Pad, CH, opt, group, lobby, teamsOf, setOpt, quick, get screen() { return screen; } };
 }

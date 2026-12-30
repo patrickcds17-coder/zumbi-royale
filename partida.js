@@ -11,9 +11,10 @@ globalThis.passo = (dt, gente) => {
   for (const t0 = now(); isHost && S.ff && S.ph === 1 && now() - t0 < 4;) um(.034); // só bots de pé: acelera até o fim
   return isHost;
 };
-globalThis.S = S; globalThis.M = M;`, { filename: 'partida' });
+globalThis.S = S; globalThis.M = M; globalThis.premio = premio; globalThis.nome = i => CH[i].short;
+globalThis.vivos = () => S.md > 1 ? nTeams() : nAlive();`, { filename: 'partida' });
 module.exports = (gente, md, mp, publicar) => {
   const c = vm.createContext({ performance, TextEncoder, console, publicar }); CODE.runInContext(c);
   let last = performance.now(); c.iniciar(gente, md, mp);
-  return { S: c.S, M: c.M, get rolando() { return c.S.ph === 1; }, passo(g) { const t = performance.now(), dt = Math.min(.5, (t - last) / 1000); last = t; return c.passo(dt, g); } };
+  return { S: c.S, M: c.M, premio: c.premio, vivos: c.vivos, nome: c.nome, get rolando() { return c.S.ph === 1; }, passo(g) { const t = performance.now(), dt = Math.min(.5, (t - last) / 1000); last = t; return c.passo(dt, g); } };
 };

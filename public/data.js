@@ -105,6 +105,9 @@ const MAPS = [
   { name: 'Shopping', fog: '#4a3f52', gnd: '#322a38', sky: '#e6d4f2', sun: '#ffe9cf', mini: ['', '#3a2a44', '#3f8a3a', '#4fc3e8'] },
   { name: 'Esgoto', fog: '#26332c', gnd: '#1c2621', sky: '#a9c8b0', sun: '#e9ffd0', mini: ['', '#1b221e', '#55534a', '#7fae2a'] },
 ];
+// Prêmio de uma partida, usado pelo aparelho (sem conta) e pelo servidor (com conta).
+const PTS = { 1: [10, 8, 6, 4, 2, 0, -1, -2, -3, -4], 2: [9, 6, 2, -1, -3], 3: [9, 4, -1, -3] };
+const premio = (ki, md, pl) => { const P = PTS[md] || PTS[1], n = P.length; return { t: P[pl - 1] ?? -4, x: Math.max(0, 12 + ki * 8 + Math.round((n - pl) / (n - 1) * 30) + (pl === 1 ? 20 : 0)) }; };
 const MODES = [0, { name: 'Cada um por si', n: 10, one: 'jogador' }, { name: 'Duplas', n: 10, one: 'dupla' }, { name: 'Trios', n: 12, one: 'trio' }];
 const M = { seed: -1, map: 0, size: 1, g: new Uint8Array(N * N), crate: new Int16Array(N * N), crates: [], alive: [], spawns: [] };
 const FLOOR = 0, WALL = 1, BUSH = 2, SWAMP = 3;

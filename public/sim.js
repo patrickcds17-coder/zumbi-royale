@@ -327,8 +327,6 @@ function hostStep(dt, peers) {
         const q = { x: o.x, z: o.z }, a = rnd(TAU); for (let k = 0; k < 5; k++) slide(q, Math.sin(a) * .4, Math.cos(a) * .4, F_R);
         Object.assign(f, { pl: 0, dn: 0, lf: (f.lf + 1) & 63, br: f.br >> 1, x: q.x, z: q.z, tx: q.x, tz: q.z, ammo: 3, cd: 0, dash: null, step: null, burn: null, stun: 0, slow: 0, hst: 0, conf: 0, sh: 0, shT: 0, shCd: 0, hurt: S.t, rev: S.t + 1, buf: S.t + 2, bfx: 'revive', ai: { t: 0 } }); f.hp = maxHp(f) * .7; FX.back(f, q.x, q.z); }
       const al = S.f.filter(f => !f.pl);
-      if (!S.f.some(f => f.peer && (!f.pl || f.pl === 99))) h.fin = (h.fin || 0) + dt;
-      if (h.fin > 6) S.ff = true; // sem gente viva: acelera até o golpe final de verdade
       if (nTeams() <= 1 || S.t > 900) { const ts = [...new Set(al.sort((a, b) => b.hp - a.hp).map(f => team(f.i)))]; for (const f of S.f) { const n = ts.indexOf(team(f.i)); if (n >= 0) f.pl = n + 1; } S.ph = 2; S.clip = makeClip(); S.ff = false; S.z.clear(); S.p.clear(); S.d = []; h.end = now(); h.snap = 0; }
     }
   }

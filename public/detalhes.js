@@ -2,7 +2,7 @@
 // ---------- Acabamento dos lutadores: peças que abraçam o corpo de cada um ----------
 // As peças são encostadas na superfície de verdade (um raio sai do eixo até a pele ou a roupa), então servem em qualquer porte.
 const Trim = (() => {
-  const X = THREE, ray = new X.Raycaster(), O = new X.Vector3(), D = new X.Vector3(), TAU = Math.PI * 2;
+  const X = THREE, TAU = Math.PI * 2;
   // cinto, alça (bandoleira), braçadeira, joelheira, costura e o adereço de cada um
   const K = [
     { belt: 'l#6a3f22', strap: 'l#4a2c18', cuff: '#c9c2a8', knee: 'l#7a4a28', seam: 'l#2c1a10', pin: 'pouch' }, // Zé
@@ -24,16 +24,34 @@ const Trim = (() => {
     { belt: 'l#5a3a1c', strap: 'l#6a4624', cuff: '#e8e0d0', knee: '#3a5a8a', seam: 'l#2a3a14', pin: 'pouch' }, // Zombryer
     { belt: 'l#2c1638', cuff: '#c9a04a', stud: 'g#8dff5a', seam: 'l#1a0c22', pin: 'vial' }, // Cinira
   ];
-  // pontos da superfície ao redor do eixo vertical (cx, cz), na altura y
-  function loop(mesh, y, cx, cz, max, n, a0 = 0, a1 = TAU) {
+  // pontos da superfície ao redor do eixo vertical (cx, cz), na altura y: corta a malha naquela altura uma vez só e mede no plano
+  function loop(T, y, cx, cz, max, n, a0 = 0, a1 = TAU) {
+    const cut = [], q = [0, 0, 0, 0];
+    for (let i = 0; i < T.length; i += 9) {
+      const y0 = T[i + 1] - y, y1 = T[i + 4] - y, y2 = T[i + 7] - y; if ((y0 > 0 && y1 > 0 && y2 > 0) || (y0 <= 0 && y1 <= 0 && y2 <= 0)) continue; let k = 0;
+      for (let e = 0; e < 3; e++) { const A = i + e * 3, B = i + (e + 1) % 3 * 3, u = T[A + 1] - y, v = T[B + 1] - y; if ((u > 0) !== (v > 0) && k < 4) { const t = u / (u - v); q[k++] = T[A] + (T[B] - T[A]) * t - cx; q[k++] = T[A + 2] + (T[B + 2] - T[A + 2]) * t - cz; } }
+      if (k === 4) cut.push(q[0], q[1], q[2], q[3]);
+    }
     const out = [];
-    for (let i = 0; i < n; i++) {
-      const a = a0 + (a1 - a0) * i / (a1 - a0 >= TAU ? n : n - 1); D.set(Math.sin(a), 0, Math.cos(a)); ray.set(O.set(cx, y, cz), D); ray.far = max;
-      const h = ray.intersectObject(mesh, false); if (!h.length) continue; const r = h[h.length - 1].distance; out.push({ p: new X.Vector3(cx + D.x * r, y, cz + D.z * r), n: D.clone(), a });
+    for (let j = 0; j < n; j++) {
+      const a = a0 + (a1 - a0) * j / (a1 - a0 >= TAU ? n : n - 1), dx = Math.sin(a), dz = Math.cos(a); let r = 0;
+      for (let i = 0; i < cut.length; i += 4) { const ex = cut[i + 2] - cut[i], ez = cut[i + 3] - cut[i + 1], den = dx * ez - dz * ex; if (!den) continue; const t = (cut[i] * ez - cut[i + 1] * ex) / den, u = (cut[i] * dz - cut[i + 1] * dx) / den; if (u >= 0 && u <= 1 && t > r && t <= max) r = t; }
+      if (r > 0) out.push({ p: new X.Vector3(cx + dx * r, y, cz + dz * r), n: new X.Vector3(dx, 0, dz), a });
     }
     return out.length >= n * .75 ? out : null;
   }
-  const meshOf = list => { const g = X.mergeGeometries(list.map(g => { const c = new X.BufferGeometry(); c.setAttribute('position', g.attributes.position); if (g.index) c.setIndex(g.index); return c.index ? c.toNonIndexed() : c; })); const m = new X.Mesh(g, new X.MeshBasicMaterial({ side: X.DoubleSide })); m.updateMatrixWorld(); return m; };
+  // ponto mais à frente (ou mais atrás) da superfície em (x, y)
+  function zhit(T, x, y, front) {
+    let best = null;
+    for (let i = 0; i < T.length; i += 9) {
+      const ax = T[i] - x, ay = T[i + 1] - y, bx = T[i + 3] - x, by = T[i + 4] - y, cx = T[i + 6] - x, cy = T[i + 7] - y;
+      const u = bx * cy - by * cx, v = cx * ay - cy * ax, w = ax * by - ay * bx; if ((u < 0 || v < 0 || w < 0) && (u > 0 || v > 0 || w > 0)) continue; const d = u + v + w; if (!d) continue;
+      const z = (u * T[i + 2] + v * T[i + 5] + w * T[i + 8]) / d; if (best === null || (front ? z > best : z < best)) best = z;
+    }
+    return best === null ? null : new X.Vector3(x, y, best);
+  }
+  // todos os triângulos das peças, em uma lista só de posições
+  const meshOf = list => { const a = list.map(g => (g.index ? g.toNonIndexed() : g).attributes.position.array), T = new Float32Array(a.reduce((s, x) => s + x.length, 0)); let o = 0; for (const x of a) { T.set(x, o); o += x.length; } return T; };
   function band(out, P3, pts, color, th, lift, closed) { if (!pts || pts.length < 3) return; const c = new X.CatmullRomCurve3(pts.map(q => q.p.clone().addScaledVector(q.n, lift)), closed); out.push(P3(new X.TubeGeometry(c, pts.length * 2, th, 6, closed), color)); }
   const ball = (r, s = 8) => new X.SphereGeometry(r, s, 6), at = (p, n, k) => [p.x + n.x * k, p.y + n.y * k, p.z + n.z * k];
   function torso(i, d, list, P3) {
@@ -47,10 +65,10 @@ const Trim = (() => {
       if (k.pin === 'teeth') for (let j = -3; j <= 3; j++) { const q = B[(j + B.length) % B.length]; out.push(P3(new X.ConeGeometry(th * .8, th * 3.6, 6), 'b#fff1d0', [q.p.x + q.n.x * th * 1.4, q.p.y - th * 2.2, q.p.z + q.n.z * th * 1.4], [Math.PI, 0, 0])); }
       if (k.pin === 'vial') for (const j of [-4, -3, 3, 4]) { const q = B[(j + B.length) % B.length], p = at(q.p, q.n, th * 2.2); out.push(P3(new X.CylinderGeometry(th, th, th * 3.6, 8), i === 12 ? 'm#c03028' : 'g#5fd84a', [p[0], p[1] - th, p[2]]), P3(new X.CylinderGeometry(th * .6, th * .6, th * .9, 8), 'w#8a5a2c', [p[0], p[1] + th * 1.2, p[2]])); }
     }
-    if (k.strap) for (const back of [0, 1]) { const pts = []; for (let j = 0; j <= 8; j++) { const u = j / 8, x = lerp(-w * .55, w * .5, u), y = lerp(sy - (sy - hy) * .1, yb + th * 2, u); D.set(0, 0, back ? 1 : -1); ray.set(O.set(x, y, back ? -R : R), D); ray.far = R * 2; const h = ray.intersectObject(m, false)[0]; if (h) pts.push({ p: h.point.clone(), n: new X.Vector3(0, 0, back ? -1 : 1) }); }
+    if (k.strap) for (const back of [0, 1]) { const pts = []; for (let j = 0; j <= 8; j++) { const u = j / 8, x = lerp(-w * .55, w * .5, u), y = lerp(sy - (sy - hy) * .1, yb + th * 2, u); const h = zhit(m, x, y, !back); if (h) pts.push({ p: h, n: new X.Vector3(0, 0, back ? -1 : 1) }); }
       if (pts.length > 5) { band(out, P3, pts, k.strap, th * .8, th * .45, false); if (!back) for (let j = 2; j < pts.length - 1; j += 2) out.push(P3(new X.CylinderGeometry(th * .55, th * .55, th * 2.6, 7), 'm#d8b45a', at(pts[j].p, pts[j].n, th * 1.3))); } }
-    if (k.pin === 'medal') { D.set(0, 0, -1); const y = hy + (sy - hy) * .68; ray.set(O.set(0, y, R), D); ray.far = R * 2; const h = ray.intersectObject(m, false)[0]; if (h) { const z = h.point.z + th * 1.2; out.push(P3(new X.CylinderGeometry(th * 2.6, th * 2.6, th, 14), 'm#e0b84a', [0, y, z], [Math.PI / 2, 0, 0]), P3(ball(th * 1.3, 10), k.stud || 'g#ff4a4a', [0, y, z + th * .6])); } }
-    m.geometry.dispose(); m.material.dispose(); return out;
+    if (k.pin === 'medal') { const y = hy + (sy - hy) * .68, h = zhit(m, 0, y, true); if (h) { const z = h.z + th * 1.2; out.push(P3(new X.CylinderGeometry(th * 2.6, th * 2.6, th, 14), 'm#e0b84a', [0, y, z], [Math.PI / 2, 0, 0]), P3(ball(th * 1.3, 10), k.stud || 'g#ff4a4a', [0, y, z + th * .6])); } }
+    return out;
   }
   // braço e perna: coordenadas a partir do ombro / do quadril, para baixo
   function limb(i, d, list, P3, leg, side) {
@@ -61,14 +79,14 @@ const Trim = (() => {
         const A = loop(m, -d.hip[1] + (d.hip[1] - d.kn) * .36, 0, 0, max, 12); if (A) band(out, P3, A, k.belt, th * .8, th * .35, true); }
     }
     if (!leg && side < 0 && (k.knee || '')[0] === 'm') { const L = loop(m, -d.el * .18, 0, 0, max, 12); if (L) { band(out, P3, L, k.knee, th * 1.6, th * .6, true); for (let j = 0; j < L.length; j += 2) out.push(P3(new X.ConeGeometry(th, th * 4, 6), 'm#e8eef5', [L[j].p.x + L[j].n.x * th * 2.6, L[j].p.y + th, L[j].p.z + L[j].n.z * th * 2.6], [L[j].n.z * 1.1, 0, -L[j].n.x * 1.1])); } }
-    m.geometry.dispose(); m.material.dispose(); return out;
+    return out;
   }
   // cabeça: costura de remendo atravessando um lado do rosto
   function head(i, list, P3) {
     const k = K[i], out = []; if (!k || !k.seam) return out; const m = meshOf(list), pts = [];
-    for (let j = 0; j <= 7; j++) { const u = j / 7, x = lerp(.08, .34, u), y = lerp(.36, .02, u); D.set(0, 0, -1); ray.set(O.set(x, y, 2), D); ray.far = 4; const h = ray.intersectObject(m, false)[0]; if (h && h.point.z > 0) pts.push(h.point.clone()); }
+    for (let j = 0; j <= 7; j++) { const u = j / 7, x = lerp(.08, .34, u), y = lerp(.36, .02, u); const h = zhit(m, x, y, true); if (h && h.z > 0) pts.push(h); }
     for (let j = 1; j < pts.length; j++) { const a = pts[j - 1], b = pts[j]; if (a.distanceTo(b) > .16) continue; const mid = a.clone().add(b).multiplyScalar(.5), ang = Math.atan2(b.y - a.y, b.x - a.x); out.push(P3(new X.BoxGeometry(a.distanceTo(b) * 1.1, .014, .016), k.seam, [mid.x, mid.y, mid.z + .006], [0, 0, ang]), P3(new X.BoxGeometry(.014, .075, .018), k.seam, [mid.x, mid.y, mid.z + .01], [0, 0, ang])); }
-    m.geometry.dispose(); m.material.dispose(); return out;
+    return out;
   }
   // ---------- Anatomia: volume de músculo, ombro, quadril e pescoço ----------
   const FLESH = new Set([0, 5, 6, 7, 8, 9, 10, 11, 13, 14, 16, 17]); // os outros são esqueletos, espantalho e robô
@@ -86,7 +104,7 @@ const Trim = (() => {
     const fill = (k, size, v) => { const a = new Float32Array(n * size); for (let i = 0; i < n; i++) a.set(v, i * size); g.setAttribute(k, new X.BufferAttribute(a, size)); }, C = src.attributes.color, M = src.attributes.mt;
     fill('color', 3, [C.getX(at), C.getY(at), C.getZ(at)]); fill('mt', 2, [M.getX(at), 1]); fill('ink', 1, [.6]); return g; }
   const oval = (rx, ry, rz, x, y, z) => new X.SphereGeometry(1, 14, 10).scale(rx, ry, rz).translate(x, y, z);
-  function radius(list, y) { const m = meshOf(list), L = loop(m, y, 0, 0, .6, 8); m.geometry.dispose(); m.material.dispose(); return L ? L.reduce((s, q) => s + Math.hypot(q.p.x, q.p.z), 0) / L.length : 0; }
+  function radius(list, y) { const m = meshOf(list), L = loop(m, y, 0, 0, .6, 8); return L ? L.reduce((s, q) => s + Math.hypot(q.p.x, q.p.z), 0) / L.length : 0; }
   function deltoid(i, d, list, side) { if (!FLESH.has(i)) return []; const r = radius(list, -d.el * .25); if (!r) return []; return [paint(oval(r * 1.28, r * 1.75, r * 1.22, side * r * .12, -r * .55, 0), list, side * r, -r * .8, 0)].filter(Boolean); }
   function glute(i, d, list) { if (!FLESH.has(i)) return []; const r = radius(list, -d.kn * .3); if (!r) return []; return [paint(oval(r * 1.08, r * 1.3, r * 1.15, 0, -r * .45, -r * .22), list, 0, -r, -r)].filter(Boolean); }
   function neck(i, d, torso, head) { if (!FLESH.has(i)) return []; const [y, z, s] = d.hd, a = new X.Vector3(0, d.sh[1] - .06, 0), b = new X.Vector3(0, y - .3 * s, z * .8); if (b.y - a.y < .04) return [];

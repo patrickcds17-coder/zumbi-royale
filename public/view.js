@@ -209,7 +209,8 @@ function warm() {
 
 // ---------- Quadro ----------
 let W0 = 0, H0 = 0, lookX = 0, lookZ = 0; V.rs = 1;
-V.resize = () => { W0 = innerWidth; H0 = innerHeight; R3.setPixelRatio(Math.min(devicePixelRatio || 1, [1, 1.5, 1.75][V.q]) * V.rs); motes.material.uniforms.z.value = H0 * R3.getPixelRatio() * .16; R3.setSize(W0, H0, false); };
+const PHONE = matchMedia('(pointer: coarse)').matches;
+V.resize = () => { W0 = innerWidth; H0 = innerHeight; R3.setPixelRatio(Math.min(devicePixelRatio || 1, [1, PHONE ? 1.2 : 1.5, 1.75][V.q]) * V.rs); motes.material.uniforms.z.value = H0 * R3.getPixelRatio() * .16; R3.setSize(W0, H0, false); };
 V.setQ = q => { V.q = q; Glow.amount = [.5, .8, 1][q]; const w = V.low; V.low = q === 0; U.uD.value = q ? 1 : 0; sun.castShadow = msun.castShadow = R3.shadowMap.enabled = q > 0; motes.visible = q > 0; LP.forEach((l, i) => { l.visible = i < [0, 3, 5][q]; }); if (!q) Post.free(); if (w !== V.low) for (const s of [scene, menu]) s.traverse(o => { if (o.material) o.material.needsUpdate = true; }); V.resize(); };
 const v3 = new X.Vector3();
 V.project = (x, y, z) => { v3.set(x, y, z).project(cam); return [(v3.x + 1) / 2 * W0, (1 - v3.y) / 2 * H0, v3.z]; };
@@ -295,6 +296,8 @@ V.portraits = () => { // retratos dos 6 personagens para os botões
 V.kit = { sun, gas, scene, cam, menu, mcam, fm, model, gone, pose, burst, surf, bush: () => bushMat, menuDraw(d) { if (mm) mm.root.visible = false; menu.fog.near = d + 2; menu.fog.far = d + 26; U.uT.value = now() / 1000; lampM[0].intensity = 30; lampM[1].intensity = 24; Post.render(R3, menu, mcam, V.q, 4); } };
 V.setQ(V.q);
 V.info = R3.info;
+// monta os lutadores aos poucos enquanto o menu está aberto, para a partida começar sem espera
+{ const todo = [...HORDE.map(d => () => gone(model(d))), ...DEF.map((_, i) => () => tipOf(i))]; const step = () => { if (!todo.length) return; if (S.ph !== 1 && !document.hidden) todo.shift()(); setTimeout(step, 60); }; setTimeout(step, 400); }
 }
 
 // ---------- Som sintetizado ----------

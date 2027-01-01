@@ -45,7 +45,10 @@ const click = (id, f) => $(id).onclick = () => { Snd.init(); Snd.play('ui'); f()
 click('bHelp', () => $('help').hidden = false); click('bOk', () => { $('help').hidden = true; LS.set('help', 1); });
 { const L = ['leve', 'médio', 'alto'], q0 = V.q, show = () => { $('bGfx').textContent = 'Gráficos: ' + (V.auto ? 'auto' : L[V.q]); }; show(); click('bGfx', () => { const c = V.auto ? 2 : V.q - 1; V.auto = c < 0; V.setQ(V.auto ? q0 : c); try { V.auto ? localStorage.removeItem('zr-gfx') : localStorage.setItem('zr-gfx', c); } catch (e) { } show(); }); }
 click('bSnd', () => { Snd.on = !Snd.on; $('bSnd').textContent = Snd.on ? 'Som: sim' : 'Som: não'; });
-click('bSolo', () => { Net.solo(); S.ph = 0; hostStart([['solo', nick(), ch, Prog.skin(ch), 0]], opt.m, opt.p); seenEp = S.ep; show('game'); });
+// montar a arena trava a tela por um instante: o aviso aparece antes
+let busy = false;
+const preparing = fn => { if (busy) return; busy = true; const d = document.createElement('div'); d.id = 'prep'; d.textContent = 'Preparando a arena…'; d.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;background:#0d121ce8;color:#b9ff3f;font-size:26px'; document.body.append(d); requestAnimationFrame(() => setTimeout(() => { try { fn(); } finally { d.remove(); busy = false; } }, 30)); };
+click('bSolo', () => preparing(() => { Net.solo(); S.ph = 0; hostStart([['solo', nick(), ch, Prog.skin(ch), 0]], opt.m, opt.p); seenEp = S.ep; show('game'); }));
 click('bNew', () => { const A = 'ABCDEFGHJKLMNPRSTUVXZ'; enter(window.ZR_PIN ? '' : [...crypto.getRandomValues(new Uint32Array(7))].map(n => A[n % A.length]).join('')); });
 click('bJoin', () => { const c = $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length < 4) return V.toast('Digite o código da sala.'); enter(c); });
 $('code').onkeydown = e => { if (e.key === 'Enter') $('bJoin').click(); };
@@ -268,14 +271,17 @@ function tick(dt, draw) {
 }
 function frame() {
   requestAnimationFrame(frame); const t = now(), dt = Math.min(.25, (t - last) / 1000); last = t;
-  if (V.auto && (V.q || V.rs > .7) && ++frames > 90 && screen === 'game') { slow = lerp(slow, dt, .02); if (slow > (Pad.touch ? .024 : .028) && frames > 240) { if (V.q) V.setQ(V.q - 1); else { V.rs = V.rs > .9 ? .85 : .7; V.resize(); } frames = 0; slow = .016; } }
+  if (V.auto && (V.q || V.rs > .7) && ++frames > 90 && screen === 'game') { slow = lerp(slow, dt, .02); if (slow > (Pad.touch ? .024 : .028) && frames > 150) { if (V.q) V.setQ(V.q - 1); else { V.rs = V.rs > .9 ? .85 : .7; V.resize(); } frames = 0; slow = .016; } }
   { const f = S.f[S.me]; let x = 0, z = 0; if (useTouch && screen === 'game' && f && !f.pl) for (const s of sticks.values()) { const d = off(s); if (d < s.R * .3 || s.no) continue; const k = (s.k === 'mv' ? 1.5 : 2.6) / d; x += (s.x - s.ox) * k; z += (s.y - s.oy) * k; } V.look = [x, z]; } // a câmera adianta para onde se anda ou mira
   tick(dt, true);
 }
 // aba escondida: segue publicando devagar em vez de congelar
 setInterval(() => { if (document.hidden && Net.code && now() - last > 200) { const t = now(), dt = Math.min(1, (t - last) / 1000); last = t; tick(dt, false); } }, 250);
 
-V.portraits().forEach((c, i) => { const b = document.createElement('button'), s = document.createElement('span'); b.style.background = CH[i].color; s.textContent = CH[i].short; b.append(c, s); if (CH[i].title) { b.className = 'new'; } b.setAttribute('aria-label', CH[i].name + (CH[i].title ? ', novo' : '')); b.onclick = () => { Snd.init(); Snd.play('ui'); pickChar(i); }; $('chars').append(b); });
+// retratos prontos numa imagem só (retratos.png), para o menu abrir sem montar os 18 bonecos
+const faces = new Image(), face = CH.map(() => { const c = document.createElement('canvas'); c.width = c.height = 160; return c; });
+faces.onload = () => face.forEach((c, i) => c.getContext('2d').drawImage(faces, (i % 6) * 160, (i / 6 | 0) * 160, 160, 160, 0, 0, 160, 160)); faces.src = 'retratos.png';
+face.forEach((c, i) => { const b = document.createElement('button'), s = document.createElement('span'); b.style.background = CH[i].color; s.textContent = CH[i].short; b.append(c, s); if (CH[i].title) { b.className = 'new'; } b.setAttribute('aria-label', CH[i].name + (CH[i].title ? ', novo' : '')); b.onclick = () => { Snd.init(); Snd.play('ui'); pickChar(i); }; $('chars').append(b); });
 setOpt(opt.m, opt.p); pickChar(ch); $('chars').children[ch].scrollIntoView({ block: 'nearest', inline: 'center' }); show('menu'); $('load').remove(); if (!LS.get('help')) $('help').hidden = false;
 netText(); requestAnimationFrame(frame); Net.init();
 window.ZR = { S, M, Net, my, tick, get isHost() { return isHost; }, get P() { return P; }, autoAim, Pad, CH, opt, group, lobby, teamsOf, setOpt, quick, get screen() { return screen; } };

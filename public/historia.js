@@ -149,8 +149,8 @@ const Story = (() => {
   // ---------- Telas ----------
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const btn = (text, fn, cls = '') => { const b = el('button', cls, text); b.type = 'button'; b.onclick = () => { Snd.init(); Snd.play('ui'); fn(); }; return b; };
-  let root, box, screen = '';
-  function panel(name, cls = '') { screen = name; root.className = cls; root.hidden = false; box.replaceChildren(); box.scrollTop = 0; V.menuShift = name === 'criar' && innerWidth > innerHeight ? .2 : 0; return box; }
+  let root, box, screen = '', stage = null; // stage: quem está em cena na conversa
+  function panel(name, cls = '') { screen = name; stage = null; root.className = cls; root.hidden = false; box.replaceChildren(); box.scrollTop = 0; V.menuShift = name === 'criar' && innerWidth > innerHeight ? .2 : 0; return box; }
   const add = (...n) => box.append(...n);
   const row = (...n) => { const r = el('div', 'srow'); r.append(...n); return r; };
   const toMenu = () => { root.hidden = true; ZRUI.show('menu'); };
@@ -228,31 +228,34 @@ const Story = (() => {
   }
 
   // conversas: uma fala de cada vez; tocar avança
-  function talk(lines, done, inFight = false) {
-    let i = 0; panel('fala', inFight ? 'talk fight' : 'talk');
+  function talk(lines, done, foe = null) {
+    let i = 0; ZRUI.show('story'); panel('fala', 'talk');
+    foe ??= lines.find(l => typeof l[0] === 'number')?.[0] ?? null;
     const show = () => {
       const [who, text] = lines[i]; box.replaceChildren();
-      const b = el('div', 'sbubble' + (who === 'eu' ? ' me' : who === 'n' ? ' nar' : '')), t = el('div', 'stext');
+      if (typeof who === 'number') foe = who; // quando outro personagem entra na conversa, ele toma o lugar
+      stage = [HERO, foe, who === 'eu' ? HERO : who === 'n' ? null : who, `${i}:${text}`];
+      const b = el('div', 'sbubble' + (who === 'eu' ? ' me' : who === 'n' ? ' nar' : ' foe')), t = el('div', 'stext');
       if (who !== 'n') { b.append(face(who)); t.append(el('b', '', who === 'eu' ? d.name : CH[who].name)); }
       t.append(el('p', '', text)); b.append(t); const next = btn(i < lines.length - 1 ? 'Continuar' : 'Vamos', () => { ++i < lines.length ? show() : done(); }, 'go');
       add(b, row(...(lines.length > 2 && i < lines.length - 1 ? [btn('Pular conversa', done)] : []), next)); next.focus({ preventScroll: true });
     };
     show();
   }
-  function choose(q, options, done) {
-    panel('escolha', 'talk'); add(el('p', 'sq', q)); for (const o of options) add(btn(o[0], () => done(o), 'scard'));
+  function choose(q, options, done, foe) {
+    panel('escolha', 'talk'); stage = [HERO, foe, null, q]; add(el('p', 'sq', q)); for (const o of options) add(btn(o[0], () => done(o), 'scard'));
   }
   function brief(i) {
     const s = S_[i]; panel('capitulo', 'modal');
     const faces = el('div', 'sfaces big'); for (const [c] of s.f) faces.append(face(c));
     add(el('p', 'shint', ACTS[s.act]), el('h2', '', s.n), faces, el('p', '', 'Inimigos: ' + s.f.map(([c]) => CH[c].name).join(' e ')), el('p', 'shint', `★ vencer · ★ terminar com metade da vida · ★ em até ${s.t} s`),
-      row(btn('Voltar', map), btn('Lutar', () => talk(s.in, () => choose(s.ch.q, s.ch.a, o => talk([[s.f[0][0], o[1]]], () => fight(i, o[2])))), 'go')));
+      row(btn('Voltar', map), btn('Lutar', () => talk(s.in, () => choose(s.ch.q, s.ch.a, o => talk([['eu', o[0].replace(/^[^"]*"|"$/g, '')], [s.f[0][0], o[1]]].slice(o[0].includes('"') ? 0 : 1), () => fight(i, o[2]), s.f[0][0]), s.f[0][0])), 'go')));
   }
 
   // ---------- A luta ----------
   let cur = null;
   function fight(i, mod) {
-    const s = S_[i]; root.hidden = true; screen = 'luta'; mount();
+    const s = S_[i]; root.hidden = true; screen = 'luta'; stage = null; V.endTalk(); mount();
     ZRUI.preparing(() => {
       Net.solo(); S.ph = 0; S.story = step; S.ep = Math.max(S.ep + 1, Date.now() / 1000 | 0); S.hs = 0; S.tk = 0; S.t = -3; S.ph = 1;
       const roster = [['solo', d.name, HERO, 0], ...s.f.map(([c]) => [0, CH[c].name, c, 0])];
@@ -303,7 +306,7 @@ const Story = (() => {
       if (cur !== c || !S.story) return;
       S.ph = 0; $('sline')?.remove();
       if (!win) { Snd.play('lose'); const x = 30; gain(x); panel('derrota', 'modal'); add(el('h2', '', 'Você caiu'), el('p', '', `${CH[c.s.f[0][0]].name} venceu desta vez. +${x} de experiência pela coragem.`), el('p', 'shint', 'Dica: use os cérebros que caem para ficar mais forte, e guarde o poder especial para o momento certo.'), row(btn('Mapa', map), btn('Tentar de novo', () => fight(c.i, c.mod), 'go'))); return; }
-      talk(c.s.out, () => c.s.end ? choose(c.s.end.q, c.s.end.a, o => { d.ends = (d.ends | 0) + 1; talk(o[1], () => reward(c, hp, time)); }) : reward(c, hp, time), true);
+      const boss = c.s.f[0][0]; talk(c.s.out, () => c.s.end ? choose(c.s.end.q, c.s.end.a, o => { d.ends = (d.ends | 0) + 1; talk(o[1], () => reward(c, hp, time), boss); }, boss) : reward(c, hp, time), boss);
     }, 900);
   }
   function gain(x) { const a = level(); d.xp += x; if (level() >= 10) badge('nivel10'); save(); return level() - a; }
@@ -343,7 +346,7 @@ const Story = (() => {
     quitAt = 0; $('quit').textContent = 'Sair'; S.ph = 0; cur = null; $('sline')?.remove(); map();
   }
   function leave() { // chamado quando o jogo volta ao menu principal: desfaz tudo o que é da história
-    if (!S.story && CH.length === HERO) return; S.story = null; $('game').classList.remove('story'); cur = null; S.ph = 0; S.f = []; S.z.clear(); S.p.clear(); S.d = []; isHost = false; screen = ''; if (root) root.hidden = true; V.menuShift = 0; clearScene(); unmount();
+    if (!S.story && CH.length === HERO) return; S.story = null; $('game').classList.remove('story'); cur = null; S.ph = 0; S.f = []; S.z.clear(); S.p.clear(); S.d = []; isHost = false; screen = ''; stage = null; V.endTalk(); if (root) root.hidden = true; V.menuShift = 0; clearScene(); unmount();
   }
 
   function init() {
@@ -357,7 +360,7 @@ const Story = (() => {
 @media(orientation:portrait){#story.side{flex-direction:column}#story.side #sbox{width:100%;height:52%;border-left:0;border-top:3px solid var(--ink)}}
 #story.full{justify-content:center;background:#0d1017e6;pointer-events:auto}#story.full #sbox{width:min(620px,100%);background:transparent}
 #story.modal{align-items:center;justify-content:center;background:#0b0d14b8;pointer-events:auto}#story.modal #sbox{width:min(440px,94vw);max-height:94%;border-radius:18px;text-align:center;border:3px solid var(--ink)}
-#story.talk{align-items:flex-end;justify-content:center;background:linear-gradient(#0000 30%,#080a12e6);pointer-events:auto}#story.talk #sbox{width:min(660px,100%);max-height:100%;background:transparent}
+#story.talk{align-items:flex-end;justify-content:center;background:linear-gradient(#0000 60%,#080a12d9);pointer-events:auto}#story.talk #sbox{width:min(660px,100%);max-height:100%;background:transparent}
 .srow{display:flex;gap:8px}.srow>*{flex:1}.stabs{display:flex;gap:6px}.stabs button{flex:1}
 #sbox [aria-pressed="true"]{outline:3px solid var(--lime);outline-offset:-3px}
 .spick{display:flex;flex-wrap:wrap;gap:6px}#sbox .spick button{min-height:36px;padding:4px 10px;font-size:14px}#sbox .spick .dot{width:38px;height:38px;border-radius:50%;padding:0}
@@ -365,7 +368,8 @@ const Story = (() => {
 #sbox .sstage{flex-direction:row;align-items:center;gap:10px}.sstage.now{border:2px solid var(--lime)}.sstage.lock{opacity:.4}
 .sfaces{display:flex;gap:4px}.sfaces.big{justify-content:center}.face{width:52px;height:52px;flex:none;border-radius:50%;background-size:600% 300%;background-color:#333a48;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900;border:3px solid var(--ink)}.face.me{background:var(--sun);color:var(--ink)}.sfaces.big .face{width:96px;height:96px}
 .stext{display:flex;flex-direction:column;gap:2px;min-width:0}
-.sbubble{display:flex;gap:10px;align-items:flex-start;background:#1c222ef5;border:3px solid var(--ink);border-radius:16px;padding:12px}.sbubble p{margin:0;line-height:1.45;font-size:17px}.sbubble b{color:var(--sun)}.sbubble.me{flex-direction:row-reverse;background:#1e3038f5}.sbubble.nar{font-style:italic;justify-content:center;text-align:center}
+.sbubble{display:flex;gap:10px;align-items:flex-start;background:#1c222ef5;border:3px solid var(--ink);border-radius:16px;padding:12px}.sbubble.me,.sbubble.foe{position:relative}.sbubble.me::before,.sbubble.foe::before{content:'';position:absolute;top:-13px;border:11px solid transparent;border-top:0;border-bottom:13px solid #1c222e}.sbubble.me::before{left:18%;border-bottom-color:#1e3038}.sbubble.foe::before{right:18%}
+.sbubble p{margin:0;line-height:1.45;font-size:17px}.sbubble b{color:var(--sun)}.sbubble.me{flex-direction:row-reverse;background:#1e3038f5}.sbubble.nar{font-style:italic;justify-content:center;text-align:center}
 #sline{position:absolute;left:50%;top:58px;transform:translateX(-50%);width:min(460px,86vw);pointer-events:none;z-index:6;color:#fff}#sline p{font-size:14px}
 .srelics{display:flex;gap:6px;justify-content:space-between}.srelics span{flex:1;text-align:center;font-size:24px;padding:6px 0;background:#262d3a;border-radius:10px;opacity:.45}.srelics span.on{opacity:1;border:2px solid var(--sun)}
 .shead i{display:block;height:10px;background:#0008;border-radius:9px;overflow:hidden;margin-top:6px}.shead i b{display:block;height:100%;background:var(--lime)}
@@ -374,6 +378,6 @@ const Story = (() => {
     root = el('div'); root.id = 'story'; root.hidden = true; box = el('div'); box.id = 'sbox'; root.append(box); document.body.append(root);
     $('bStory').onclick = () => { Snd.init(); Snd.play('ui'); open(); };
   }
-  return { init, hud, abandon, leave, menuChar: () => HERO, STAGES: S_, HERO, get data() { return d; }, get screen() { return screen; }, fight };
+  return { init, hud, abandon, leave, menuChar: () => HERO, cast: () => stage, STAGES: S_, HERO, get data() { return d; }, get screen() { return screen; }, fight };
 })();
 window.Story = Story;

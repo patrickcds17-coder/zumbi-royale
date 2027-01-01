@@ -273,7 +273,7 @@ function tick(dt, draw) {
   if (isHost && S.ff) for (const t0 = now(); S.ff && S.ph === 1 && now() - t0 < 9;) { S.t += .034; stepProj(.034); hostStep(.034, peers); }
   if (!draw) return;
   const me = S.f[S.me], foc = screen === 'game' && S.f.length ? (me && live(me) ? me : (me && S.f.find(f => !f.pl && mate(f.i, S.me))) || S.f.find(f => f.pl === 1 && !f.dn) || watched()) : null;
-  if (screen === 'game' && V.ci?.draw(dt)); else if (screen === 'game') V.draw(dt, V.ci ? null : foc, me && !me.pl && S.ph === 1 ? A : null); else { V.nums.length = 0; if (screen === 'story') V.drawMenu(dt, Story.menuChar(), 0); else { V.drawMenu(dt, ch, Prog.skin(ch)); drawLobby(); } }
+  if (screen === 'game' && V.ci?.draw(dt)); else if (screen === 'game') V.draw(dt, V.ci ? null : foc, me && !me.pl && S.ph === 1 ? A : null); else { V.nums.length = 0; if (screen === 'story') { const t = Story.cast(); if (t) V.drawTalk(dt, ...t); else V.drawMenu(dt, Story.menuChar(), 0); } else { V.drawMenu(dt, ch, Prog.skin(ch)); drawLobby(); } }
   drawHud(dt, foc); texts(foc); Snd.step(dt);
 }
 function frame() {

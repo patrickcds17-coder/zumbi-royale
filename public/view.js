@@ -280,7 +280,35 @@ const stage = new X.Group(); menu.add(stage); let mm = null, mid = -1, lampM = n
   const w1 = new X.PointLight('#ff9a3c', 26, 9, 1.8), w2 = new X.PointLight('#ff9a3c', 18, 8, 1.8), rim = new X.DirectionalLight('#86a8d8', 2.4); w1.position.set(3, 2.4, .2); w2.position.set(-3, 1.4, 1); rim.position.set(-4, 5, -7); stage.add(w1, w2, rim); lampM = [w1, w2];
   for (let i = 0; i < 7; i++) { const f = new X.Mesh(new X.PlaneGeometry(1, 1), mistM); f.position.set(R() * 16 - 8, .7, -2 - i * 1.3); f.scale.set(12, 3.2, 1); f.renderOrder = 3; stage.add(f); } }
 V.menuShift = 0; V.forget = i => { tips.delete(i); mid = -1; };
+// conversa da história: dois personagens frente a frente; quem fala avança e gesticula, quem ouve fica na sombra
+const cast = [null, null]; let talkT = 0, talkWho = null;
+V.endTalk = () => { cast.forEach((m, k) => { if (m) gone(m); cast[k] = null; }); talkWho = null; };
+V.drawTalk = (dt, left, right, who, line) => {
+  if (mm) mm.root.visible = false;
+  const T0 = now() / 1000, asp = W0 / H0, tall = asp < .8, gap = tall ? .92 : 1.6;
+  if (talkWho !== line) { talkWho = line; talkT = 0; } talkT += dt;
+  let top = 2.4; const wide = right === null ? 0 : Math.max(0, DEF[right].sh[0] - .45) * 1.1; // grandalhões precisam de mais espaço
+  [left, right].forEach((i, k) => {
+    let m = cast[k]; if (m && (i === null || m.d !== DEF[i])) { gone(m); m = cast[k] = null; }
+    if (i === null) return;
+    if (!m) { m = cast[k] = model(DEF[i], 1, false, 0, CH[i].color); m.pop = 0; m.lit = 1; menu.add(m.root); }
+    const on = who === i, mute = who !== null && !on, side = k ? 1 : -1; top = Math.max(top, m.d.top);
+    m.pop = Math.min(1, m.pop + dt * 3.5); m.lit = lerp(m.lit, mute ? .3 : 1, Math.min(1, dt * 9)); m.front = lerp(m.front || 0, on ? 1 : 0, Math.min(1, dt * 7));
+    const beat = on ? clamp(talkT / .6, 0, 1) : 1;
+    m.root.visible = true; m.root.scale.setScalar((tall ? .82 : 1) * (.93 + .09 * m.front));
+    m.root.position.set(side * (gap + (1 - m.pop) * 1.6) + (k ? wide : tall ? -wide * .25 : 0), .58 + (on ? Math.abs(Math.sin(talkT * 5.5)) * .09 * Math.max(0, 1 - talkT / 1.8) : 0), m.front * .55);
+    m.root.rotation.y = -side * (on ? .5 : .85) + (on ? Math.sin(T0 * 2.3) * .08 : 0);
+    pose(m, dt, 0, { u: beat, shot: on ? clamp(1 - (talkT - .3) / .35, 0, 1) : 0, cmb: 1 });
+    m.mat.color.setScalar(m.lit);
+  });
+  const h = tall ? top * .84 : top, dist = tall ? (gap + wide * 1.3 + 1.25) / (.306 * asp) : 5.6 + h * 1.35;
+  menu.fog.near = dist + 3; menu.fog.far = dist + 24;
+  mcam.aspect = asp; mcam.fov = 34; mcam.position.set(0, 1.6 + h * .36, dist); mcam.lookAt(0, .65 + h * .44, 0);
+  mcam.setViewOffset(W0, H0, 0, H0 * (tall ? .13 : .19), W0, H0); mcam.updateProjectionMatrix(); U.uT.value = T0;
+  lampM[0].intensity = 27 + Math.sin(T0 * 11) * 2; lampM[1].intensity = 19 + Math.sin(T0 * 13 + 2) * 2; Post.render(R3, menu, mcam, V.q, 4);
+};
 V.drawMenu = (dt, ch, sk = 0) => {
+  for (const m of cast) if (m) m.root.visible = false;
   if (mm && mid === ch && mm.sk0 !== sk) mid = -1;
   if (ch !== mid) { if (mm) gone(mm); mm = model(DEF[ch], 1, false, sk, CH[ch].color); mm.sk0 = sk; mm.pop = 0; mid = ch; menu.add(mm.root); }
   mm.root.visible = true; menu.fog.near = 12; menu.fog.far = 34; mm.pop = Math.min(1, mm.pop + dt * 4); const T0 = now() / 1000, cy = (mm.show = (mm.show ?? 1.6) + dt) % 3.4; if (cy < .1 && !mm.hit) { mm.hit = 1; mm.cmb = (mm.cmb || 0) + 1; } if (cy > 1) mm.hit = 0; pose(mm, dt, cy > 2 ? 3.6 : 0, { u: clamp(cy / .5, 0, 1), shot: clamp(1 - (cy - .25) / .25, 0, 1), cmb: mm.cmb || 0 }); mm.root.position.y = .58 + Math.sin(mm.pop * Math.PI) * .5; mm.root.rotation.y = Math.sin(T0 * .7) * .5 + .1; 

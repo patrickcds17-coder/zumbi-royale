@@ -15,7 +15,7 @@ const Trim = (() => {
     { belt: 'l#3a0c14', cuff: 'm#ffcf4a', seam: 'l#2a0a10', stud: 'm#ffcf4a', pin: 'medal' }, // Rubi
     { belt: 'l#6a4020', strap: 'l#5a3418', cuff: 'l#7a4a24', knee: 'l#4a3a2a', stud: 'm#c9a04a', pin: 'pouch' }, // Bia
     { belt: 'l#2a2a30', cuff: 'm#8a929e', knee: 'l#2a2a30', stud: 'm#e0e6ee', seam: 'l#1a1a20', pin: 'medal' }, // Tonhão
-    { belt: 'l#6a3a10', cuff: 'l#5a6a18', seam: 'l#3a4a0c', stud: 'g#9dff3a', pin: 'vial' }, // Gosma
+    { cuff: 'l#5a6a18', seam: 'l#3a4a0c' }, // Gosma
     { belt: '#e8e0d0', cuff: '#e8e0d0', seam: 'l#5a2a3a', stud: 'm#ffd66a', pin: 'pouch' }, // Cida
     { belt: 'l#4a2a14', strap: 'l#6a4a1c', cuff: '#d8541a', knee: 'l#5a3a1a', stud: 'g#ffd23a', pin: 'vial' }, // Pipoco
     { belt: 'l#241c30', strap: 'l#3a2c4a', cuff: 'm#9aa4b8', knee: 'm#6a7488', stud: 'g#ff3048', pin: 'pouch' }, // Cyclo
@@ -70,5 +70,27 @@ const Trim = (() => {
     for (let j = 1; j < pts.length; j++) { const a = pts[j - 1], b = pts[j]; if (a.distanceTo(b) > .16) continue; const mid = a.clone().add(b).multiplyScalar(.5), ang = Math.atan2(b.y - a.y, b.x - a.x); out.push(P3(new X.BoxGeometry(a.distanceTo(b) * 1.1, .014, .016), k.seam, [mid.x, mid.y, mid.z + .006], [0, 0, ang]), P3(new X.BoxGeometry(.014, .075, .018), k.seam, [mid.x, mid.y, mid.z + .01], [0, 0, ang])); }
     m.geometry.dispose(); m.material.dispose(); return out;
   }
-  return { torso, limb, head };
+  // ---------- Anatomia: volume de músculo, ombro, quadril e pescoço ----------
+  const FLESH = new Set([0, 5, 6, 7, 8, 9, 10, 11, 13, 14, 16, 17]); // os outros são esqueletos, espantalho e robô
+  const bump = (y, c, w) => Math.exp(-(((y - c) / w) ** 2));
+  function shape(list, f) { for (const g of list) { if (g.userData.b !== undefined) continue; const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const v = f(P.getX(i), P.getY(i), P.getZ(i)); if (v) P.setXYZ(i, v[0], v[1], v[2]); } } return list; }
+  function arm(i, d, list) { if (!FLESH.has(i)) return list; const max = d.sh[0] * .45 + .16, el = d.el, fo = d.wr - d.el;
+    return shape(list, (x, y, z) => { if (y < -d.wr || y > .12 || Math.hypot(x, z) > max) return null; const k = 1 + .22 * bump(y, -el * .45, el * .2) + .2 * bump(y, -el - fo * .25, fo * .2) - .1 * bump(y, -d.wr + fo * .08, fo * .14); return [x * k, y, z * k]; }); }
+  function leg(i, d, list) { if (!FLESH.has(i)) return list; const max = d.hip[0] * .9 + .18, kn = d.kn, ca = d.hip[1] - kn;
+    return shape(list, (x, y, z) => { if (y > .1 || y < -d.hip[1] + ca * .18 || Math.hypot(x, z) > max) return null; const k = 1 + .18 * bump(y, -kn * .38, kn * .28) - .06 * bump(y, -kn, kn * .1), calf = bump(y, -kn - ca * .28, ca * .18); return [x * k * (1 + .1 * calf), y, z * k * (z < 0 ? 1 + .4 * calf : 1)]; }); }
+  function chest(i, d, list) { if (!FLESH.has(i)) return list; const hy = d.hip[1], h = d.sh[1] - hy, max = d.sh[0] * 1.1 + .2;
+    return shape(list, (x, y, z) => { if (y < hy || y > d.sh[1] + .15 || Math.hypot(x, z) > max) return null; const u = (y - hy) / h, pec = bump(u, .72, .18), waist = bump(u, .22, .18); return [x * (1 + .08 * pec - .07 * waist), y, z * (1.08 + (z > 0 ? .13 : .09) * pec - .05 * waist)]; }); }
+  // copia cor e material do vértice mais próximo, para o volume novo parecer parte da mesma pele ou roupa
+  function paint(g, list, px, py, pz) { let best = 1e9, src = null, at = 0; for (const o of list) { const P = o.attributes.position; if (!o.attributes.color) continue; for (let i = 0; i < P.count; i += 3) { const q = (P.getX(i) - px) ** 2 + (P.getY(i) - py) ** 2 + (P.getZ(i) - pz) ** 2; if (q < best) { best = q; src = o; at = i; } } }
+    if (!src) return null; g = g.index ? g.toNonIndexed() : g; for (const k in g.attributes) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k); const n = g.attributes.position.count;
+    const fill = (k, size, v) => { const a = new Float32Array(n * size); for (let i = 0; i < n; i++) a.set(v, i * size); g.setAttribute(k, new X.BufferAttribute(a, size)); }, C = src.attributes.color, M = src.attributes.mt;
+    fill('color', 3, [C.getX(at), C.getY(at), C.getZ(at)]); fill('mt', 2, [M.getX(at), 1]); fill('ink', 1, [.6]); return g; }
+  const oval = (rx, ry, rz, x, y, z) => new X.SphereGeometry(1, 14, 10).scale(rx, ry, rz).translate(x, y, z);
+  function radius(list, y) { const m = meshOf(list), L = loop(m, y, 0, 0, .6, 8); m.geometry.dispose(); m.material.dispose(); return L ? L.reduce((s, q) => s + Math.hypot(q.p.x, q.p.z), 0) / L.length : 0; }
+  function deltoid(i, d, list, side) { if (!FLESH.has(i)) return []; const r = radius(list, -d.el * .25); if (!r) return []; return [paint(oval(r * 1.28, r * 1.75, r * 1.22, side * r * .12, -r * .55, 0), list, side * r, -r * .8, 0)].filter(Boolean); }
+  function glute(i, d, list) { if (!FLESH.has(i)) return []; const r = radius(list, -d.kn * .3); if (!r) return []; return [paint(oval(r * 1.08, r * 1.3, r * 1.15, 0, -r * .45, -r * .22), list, 0, -r, -r)].filter(Boolean); }
+  function neck(i, d, torso, head) { if (!FLESH.has(i)) return []; const [y, z, s] = d.hd, a = new X.Vector3(0, d.sh[1] - .06, 0), b = new X.Vector3(0, y - .3 * s, z * .8); if (b.y - a.y < .04) return [];
+    const r = Math.min(d.sh[0] * .24, s * .2), len = a.distanceTo(b), g = new X.CylinderGeometry(r * .85, r * 1.2, len, 12, 1, true); g.applyQuaternion(new X.Quaternion().setFromUnitVectors(new X.Vector3(0, 1, 0), b.clone().sub(a).normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+    return [paint(g, head, 0, -.4, -.1)].filter(Boolean); }
+  return { torso, limb, head, arm, leg, chest, deltoid, glute, neck };
 })();

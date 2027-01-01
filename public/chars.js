@@ -414,9 +414,10 @@ function build(d, lo) {
   const hi = V.q > 1, key = lo ? (hi ? 'm' : 'l') : 'h', C0 = cache.get(d) || cache.set(d, {}).get(d); if (C0[key]) return C0[key];
   Q = lo ? (HORDE.includes(d) ? hi ? .46 : .34 : hi ? .68 : .42) : 1; const J = joints(d), out = [];
   const add = (l, off, A, B, y0, r, ax) => { for (const g of l.flat(9)) { if (lo && tiny(g)) continue; g.translate(...off); const P = g.attributes.position, n = P.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), b = g.userData.b; for (let i = 0; i < n; i++) { if (b !== undefined) { si[i * 4] = b; sw[i * 4] = 1; } else { const w = B === undefined ? 0 : ax ? ss(y0 + r, y0 - r, P.getZ(i)) : ss(y0 + r, y0 - r, P.getY(i)); si[i * 4] = A; si[i * 4 + 1] = B || 0; sw[i * 4] = 1 - w; sw[i * 4 + 1] = w; } } g.setAttribute('skinIndex', new X.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new X.BufferAttribute(sw, 4)); out.push(g); } };
-  add(d.torso(d), [0, 0, 0], 1, 0, J.w, .16);
-  const [y, z, s] = d.hd; add(sc(d.head(d), s), [0, y, z], 2);
-  for (const k of [-1, 1]) { const a = k < 0 ? 3 : 6, l = k < 0 ? 9 : 11; add(d.arm(k, d), J.p[a], a, a + 1, d.sh[1] - d.el, .07); add(d.leg(k, d), J.p[l], l, l + 1, d.hip[1] - d.kn, .08); }
+  const who = DEF.indexOf(d), trim = (l, f) => { const a = l.flat(9); return a.concat(f(a)); }; // acabamento só nos lutadores
+  add(trim(d.torso(d), a => Trim.torso(who, d, a, P3)), [0, 0, 0], 1, 0, J.w, .16);
+  const [y, z, s] = d.hd; add(sc(trim(d.head(d), a => Trim.head(who, a, P3)), s), [0, y, z], 2);
+  for (const k of [-1, 1]) { const a = k < 0 ? 3 : 6, l = k < 0 ? 9 : 11; add(trim(d.arm(k, d), q => Trim.limb(who, d, q, P3, false, k)), J.p[a], a, a + 1, d.sh[1] - d.el, .07); add(trim(d.leg(k, d), q => Trim.limb(who, d, q, P3, true, k)), J.p[l], l, l + 1, d.hip[1] - d.kn, .08); }
   if (d.extra) d.fur ? add(d.extra(d), d.ex, 13, 14, d.ex[2] - .6, .4, 1) : add(d.extra(d), d.ex, 13, 14, d.ex[1] - (d.exl || .5), .5);
   const g = X.mergeGeometries(out); shade(g, .09, 1); Q = 1; g.userData.J = J; g.computeBoundingBox(); d.top = g.boundingBox.max.y; return C0[key] = g;
 }

@@ -88,6 +88,7 @@ const BOSS_AT = 45, CRATE_HP = 2400;
 
 // raio da área segura em função do tempo (s)
 function zoneR(t) {
+  if (typeof S !== 'undefined' && S.story) return 47; // modo história não tem gás
   if (t < 20) return 47;
   if (t < 80) return lerp(47, 20, (t - 20) / 60);
   if (t < 95) return 20;

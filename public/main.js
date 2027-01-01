@@ -52,7 +52,7 @@ click('bSolo', () => preparing(() => { Net.solo(); S.ph = 0; hostStart([['solo',
 click('bNew', () => { const A = 'ABCDEFGHJKLMNPRSTUVXZ'; enter(window.ZR_PIN ? '' : [...crypto.getRandomValues(new Uint32Array(7))].map(n => A[n % A.length]).join('')); });
 click('bJoin', () => { const c = $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length < 4) return V.toast('Digite o código da sala.'); enter(c); });
 $('code').onkeydown = e => { if (e.key === 'Enter') $('bJoin').click(); };
-click('bLeave', leave); let quitAt = -9e9; click('quit', () => { const f = S.f[S.me]; if (useTouch && f && !f.pl && S.ph === 1 && now() - quitAt > 2500) { quitAt = now(); $('quit').textContent = 'Sair mesmo?'; setTimeout(() => $('quit').textContent = 'Sair', 2500); return; } quitAt = -9e9; $('quit').textContent = 'Sair'; if (f && S.ph === 1 && S.t > 0 && (!f.pl || f.pl === 99)) Prog.award(f, S.ep, S.md, S.md > 1 ? nTeams() : nAlive()); if (Net.code) { back(); if (!isHost) leave(); } else { isHost = false; S.ph = 0; show('menu'); } });
+click('bLeave', leave); let quitAt = -9e9; click('quit', () => { if (S.story) return Story.abandon(); const f = S.f[S.me]; if (useTouch && f && !f.pl && S.ph === 1 && now() - quitAt > 2500) { quitAt = now(); $('quit').textContent = 'Sair mesmo?'; setTimeout(() => $('quit').textContent = 'Sair', 2500); return; } quitAt = -9e9; $('quit').textContent = 'Sair'; if (f && S.ph === 1 && S.t > 0 && (!f.pl || f.pl === 99)) Prog.award(f, S.ep, S.md, S.md > 1 ? nTeams() : nAlive()); if (Net.code) { back(); if (!isHost) leave(); } else { isHost = false; S.ph = 0; show('menu'); } });
 click('bSpec', () => { const a = S.f.filter(f => !f.pl); if (a.length) watch = (a.find(f => f.i > watch) || a[0]).i; }); click('bBack', back); click('bSkip', () => Cine.skip());
 click('bStart', begin); click('bQuick', quick);
 function begin() { const ps = lobby(); if (!ps.length || S.ph === 1) return; if (Net.mode === 'ws') return Net.go(opt.m, opt.p); const T = teamsOf(ps); hostStart(ps.map(q => [q.peer, String(q.p.n || 'Jogador').slice(0, 12), q.p.c | 0, q.p.s | 0, T.get(q.peer) ?? -1]), opt.m, opt.p); }
@@ -126,7 +126,7 @@ const ctl = () => { $('ctl').hidden = !$('ctl').hidden; sticks.clear(); keys.cle
 const screenLock = () => window.screen.orientation?.lock?.('landscape').catch(() => {});
 V.buzz = p => { try { if (Pad.vib) navigator.vibrate?.(p); } catch (e) {} };
 let wake = null; setInterval(async () => { const on = screen === 'game' && !document.hidden; if (on && !wake) { wake = 1; try { wake = await navigator.wakeLock?.request('screen') || 1; wake.addEventListener?.('release', () => wake = null); } catch (e) {} } else if (!on && wake) { try { await wake.release?.(); } catch (e) {} wake = null; } }, 3000);
-function show(s) { Cine.stop(); screen = s; $('menu').hidden = s !== 'menu'; $('game').hidden = s !== 'game'; $('end').hidden = true; $('feed').replaceChildren(); $('talk').replaceChildren(); $('emos').hidden = $('say2').hidden = true; if (s === 'menu') drawProg(); $('mid').textContent = ''; sticks.clear(); buf = null; lobbyKey = ''; if (s === 'game') { if (Pad.touch && H > W && !LS.get('turn')) { LS.set('turn', 1); V.toast('Vire o celular de lado para enxergar mais longe.'); } watch = -1; shownEnd = 0; document.activeElement?.blur?.(); } }
+function show(s) { if (s === 'menu' && window.Story) Story.leave(); Cine.stop(); screen = s; $('menu').hidden = s !== 'menu'; $('game').hidden = s !== 'game'; $('end').hidden = true; $('feed').replaceChildren(); $('talk').replaceChildren(); $('emos').hidden = $('say2').hidden = true; if (s === 'menu') drawProg(); $('mid').textContent = ''; sticks.clear(); buf = null; lobbyKey = ''; if (s === 'game') { if (Pad.touch && H > W && !LS.get('turn')) { LS.set('turn', 1); V.toast('Vire o celular de lado para enxergar mais longe.'); } watch = -1; shownEnd = 0; document.activeElement?.blur?.(); } }
 V.feed = (id, by) => { const a = S.f[id], d = document.createElement('div'); d.textContent = by >= 0 ? `${S.f[by].name} eliminou ${a.name}` : `${a.name} ${by === -1 ? 'sumiu no gás' : 'virou lanche da horda'}`; if (id === S.me || by === S.me) d.style.color = '#ffc629'; $('feed').append(d); while ($('feed').children.length > 4) $('feed').firstChild.remove(); setTimeout(() => d.remove(), 5000); };
 
 // ---------- Controles ----------
@@ -228,7 +228,7 @@ function hudTouch(me, z) {
 }
 let lastSec = 99;
 function texts(foc) {
-  if (screen !== 'game') return; const put = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
+  if (screen !== 'game') return; if (S.story) return Story.hud(); const put = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
   const nt = nTeams(), one = MODES[S.md].one; put('tAlive', S.md > 1 ? nt + ' ' + one + (nt === 1 ? '' : 's') : S.ph === 2 ? '1 vivo' : nAlive() + ' vivos'); const t = S.t, w = t < 20 ? ['Gás em ', 20] : t < 80 ? ['Gás fechando ', 80] : t < 95 ? ['Gás em ', 95] : t < 140 ? ['Gás fechando ', 140] : t < 155 ? ['Gás em ', 155] : null; put('tGas', S.ph === 1 && t > 0 ? (w ? w[0] + Math.ceil(w[1] - t) + 's' : 'Gás final!') : '');
   const sec = Math.ceil(-t); if (S.ph === 1 && S.ff) put('mid', 'Avançando até o golpe final'); else if (S.ph === 1 && t < 1) { put('mid', sec > 0 ? String(sec) : 'Sobreviva!'); if (sec !== lastSec && sec >= 0) { lastSec = sec; Snd.play(sec ? 'tick' : 'go'); } } else { put('mid', t > BOSS_AT && t < BOSS_AT + 3 && S.ph === 1 ? 'O gigante acordou!' : ''); lastSec = 99; }
   const me = S.f[S.me], down = me && me.pl === 99 && S.ph === 1; if (down) put('mid', me.back < BACK_END + BACK_T ? `Você volta em ${Math.max(1, Math.ceil(me.back - t))}` : S.md === 2 ? 'Torça pela sua dupla' : 'Torça pelo seu trio');
@@ -273,7 +273,7 @@ function tick(dt, draw) {
   if (isHost && S.ff) for (const t0 = now(); S.ff && S.ph === 1 && now() - t0 < 9;) { S.t += .034; stepProj(.034); hostStep(.034, peers); }
   if (!draw) return;
   const me = S.f[S.me], foc = screen === 'game' && S.f.length ? (me && live(me) ? me : (me && S.f.find(f => !f.pl && mate(f.i, S.me))) || S.f.find(f => f.pl === 1 && !f.dn) || watched()) : null;
-  if (screen === 'game' && V.ci?.draw(dt)); else if (screen === 'game') V.draw(dt, V.ci ? null : foc, me && !me.pl && S.ph === 1 ? A : null); else { V.nums.length = 0; V.drawMenu(dt, ch, Prog.skin(ch)); drawLobby(); }
+  if (screen === 'game' && V.ci?.draw(dt)); else if (screen === 'game') V.draw(dt, V.ci ? null : foc, me && !me.pl && S.ph === 1 ? A : null); else { V.nums.length = 0; if (screen === 'story') V.drawMenu(dt, Story.menuChar(), 0); else { V.drawMenu(dt, ch, Prog.skin(ch)); drawLobby(); } }
   drawHud(dt, foc); texts(foc); Snd.step(dt);
 }
 function frame() {
@@ -291,5 +291,6 @@ faces.onload = () => face.forEach((c, i) => c.getContext('2d').drawImage(faces, 
 face.forEach((c, i) => { const b = document.createElement('button'), s = document.createElement('span'); b.style.background = CH[i].color; s.textContent = CH[i].short; b.append(c, s); if (CH[i].title) { b.className = 'new'; } b.setAttribute('aria-label', CH[i].name + (CH[i].title ? ', novo' : '')); b.onclick = () => { Snd.init(); Snd.play('ui'); pickChar(i); }; $('chars').append(b); });
 setOpt(opt.m, opt.p); pickChar(ch); $('chars').children[ch].scrollIntoView({ block: 'nearest', inline: 'center' }); show('menu'); $('load').remove(); if (!LS.get('help')) $('help').hidden = false;
 netText(); requestAnimationFrame(frame); Net.init();
+window.ZRUI = { show, preparing }; Story.init();
 window.ZR = { S, M, Net, my, tick, get isHost() { return isHost; }, get P() { return P; }, autoAim, Pad, CH, opt, group, lobby, teamsOf, setOpt, quick, get screen() { return screen; } };
 }

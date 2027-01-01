@@ -4,15 +4,15 @@
 // ou este aparelho no jogo com bots. Cada jogador manda a própria posição e seus tiros, e o host confere os dois.
 const S = { ph: 0, ep: 0, hs: 0, tk: 0, t: 0, r: [], f: [], z: new Map(), p: new Map(), d: [], ev: [], me: -1, md: 1, mp: 0 };
 const BACK_T = 12, BACK_END = 115; // em equipe, quem cai volta depois de 12 s se alguém do time estiver de pé
-const team = i => i / S.md | 0, mate = (a, b) => a >= 0 && b >= 0 && team(a) === team(b); // inclui o próprio
+const team = i => S.story ? +(i > 0) : i / S.md | 0, mate = (a, b) => a >= 0 && b >= 0 && team(a) === team(b); // inclui o próprio
 let isHost = false, evId = 0, lastEv = 0, nid = 1, P = [], hits = new Map(), hostT = {}, FX;
 const now = () => performance.now();
 const live = f => !f.dn && (f.pl === 0 || (S.ph === 2 && f.pl === 1));
-const maxHp = f => CH[f.ch].hp + f.br * BRAIN_HP;
-const power = f => (1 + f.br * BRAIN_DMG) * (CH[f.ch].pas === 'rage' && f.hp < maxHp(f) * .4 ? 1.3 : 1);
+const maxHp = f => CH[f.ch].hp * (f.hm || 1) + f.br * BRAIN_HP;
+const power = f => (f.dm || 1) * (1 + f.br * BRAIN_DMG) * (CH[f.ch].pas === 'rage' && f.hp < maxHp(f) * .4 ? 1.3 : 1);
 const active = (f, fx) => f.bfx === fx && f.buf > S.t;
 const ghost = f => active(f, 'veil'); // Véu Espectral: golpes e tiros passam direto; o gás não
-const speed = f => CH[f.ch].spd * (f.slow > S.t ? .6 : 1) * (active(f, 'spin') ? 1.15 : active(f, 'beam') ? .35 : active(f, 'luck') ? 0 : 1) * (f.hst > S.t ? 1.3 : 1) * (CH[f.ch].pas === 'bush' && inBush(f.x, f.z) ? 1.3 : 1);
+const speed = f => CH[f.ch].spd * (f.sm || 1) * (f.slow > S.t ? .6 : 1) * (active(f, 'spin') ? 1.15 : active(f, 'beam') ? .35 : active(f, 'luck') ? 0 : 1) * (f.hst > S.t ? 1.3 : 1) * (CH[f.ch].pas === 'bush' && inBush(f.x, f.z) ? 1.3 : 1);
 const foeZ = f => [...S.z.values()].filter(z => !mate(z.o, f.i));
 const nAlive = () => S.f.reduce((n, f) => n + (f.pl === 0), 0);
 const nTeams = () => new Set(S.f.filter(f => !f.pl).map(f => team(f.i))).size;
@@ -21,8 +21,8 @@ const canSee = (v, o) => v && v.ammo !== undefined && mate(v.i, o.i) ? true : ac
 function resetState(roster, seed, md = 1, mp = 0) {
   S.md = md; S.mp = mp; if (M.seed !== seed || M.map !== mp || M.size !== md) genMap(seed, mp, md); else M.alive.fill(1);
   S.sd = seed; S.r = roster; S.clip = S.kill = null; S.ff = false; recs = []; shots = []; S.z.clear(); S.p.clear(); S.d = []; S.ev = []; P = []; hits.clear(); lastEv = 0;
-  S.f = roster.map(([peer, name, ch, sk], i) => ({ i, peer, sk: clamp(sk | 0, 0, 3), dn: 0, lf: 0, back: 0, name: String(name).slice(0, 12), ch: clamp(ch | 0, 0, CMAX), slow: 0, buf: 0, bfx: '', cmb: 0, step: null, burn: null, rv: 0, x: M.spawns[i][0], z: M.spawns[i][1], a: Math.atan2(-M.spawns[i][0], -M.spawns[i][1]),
-    hp: CH[clamp(ch | 0, 0, CMAX)].hp, sup: 0, br: 0, ki: 0, pl: 0, ammo: 3, cd: 0, rev: 0, hurt: -9, stun: 0, dash: null, act: now() + 6000, bud: 3, fix: 0, sc: 0, k: -1, qn: 0, bot: !peer, ai: { t: 0 }, tx: M.spawns[i][0], tz: M.spawns[i][1], ta: 0 }));
+  S.f = roster.map(([peer, name, ch, sk], i) => ({ i, peer, sk: clamp(sk | 0, 0, 3), dn: 0, lf: 0, back: 0, name: String(name).slice(0, 12), ch: clamp(ch | 0, 0, CH.length - 1), slow: 0, buf: 0, bfx: '', cmb: 0, step: null, burn: null, rv: 0, x: M.spawns[i][0], z: M.spawns[i][1], a: Math.atan2(-M.spawns[i][0], -M.spawns[i][1]),
+    hp: CH[clamp(ch | 0, 0, CH.length - 1)].hp, sup: 0, br: 0, ki: 0, pl: 0, ammo: 3, cd: 0, rev: 0, hurt: -9, stun: 0, dash: null, act: now() + 6000, bud: 3, fix: 0, sc: 0, k: -1, qn: 0, bot: !peer, ai: { t: 0 }, tx: M.spawns[i][0], tz: M.spawns[i][1], ta: 0 }));
   S.me = roster.findIndex(r => r[0] && r[0] === Net.self);
   FX.newMatch();
 }
@@ -315,19 +315,19 @@ function hostStep(dt, peers) {
         if (active(f, 'spin') && (f.spinT = (f.spinT || 0) - dt) <= 0) { f.spinT = .3; area(f.x, f.z, sp.r, sp.d * power(f), f.i, 0); if (sp.pull) push(f.x, f.z, sp.r + 1.5, f.i, -sp.pull); }
         burnTick(f, 0, f.i); if (f.pl) continue;
         if (hyp(f.x, f.z) > zoneR(S.t)) { f.gas = (f.gas || 0) + dt; if (f.gas > .5) { f.gas = 0; hurt(0, f.i, 280 + S.t * 3, -1); if (f.pl) continue; } }
-        if (S.t - f.hurt > 3 && S.t - (f.rev - 1) > 1.5 && f.hp < maxHp(f)) f.hp = Math.min(maxHp(f), f.hp + maxHp(f) * .13 * CH[f.ch].vig * dt);
+        if (!(S.story && f.bot) && S.t - f.hurt > 3 && S.t - (f.rev - 1) > 1.5 && f.hp < maxHp(f)) f.hp = Math.min(maxHp(f), f.hp + maxHp(f) * .13 * CH[f.ch].vig * dt);
         for (const [id, p] of S.p) if (hyp(p.x - f.x, p.z - f.z) < 1.25) { S.p.delete(id); FX.pick(p); f.br++; f.hp += BRAIN_HP; }
       }
       stepZ(dt);
       for (const d of S.d) if (S.t >= d.next) { d.next += .5; area(d.x, d.z, d.r, d.d, d.by, 0); }
       S.d = S.d.filter(d => d.end > S.t);
-      h.spawn -= dt; if (h.spawn < 0) { h.spawn = 1.7; if (S.z.size < Math.min(18, 11 + S.t / 12)) spawnZ(Math.random() < .3 ? 1 : 0); }
-      if (S.t > BOSS_AT && !h.boss) { h.boss = 1; if (S.t < BOSS_AT + 5) spawnZ(2); }
+      if (S.story) S.story(dt); else h.spawn -= dt; if (!S.story && h.spawn < 0) { h.spawn = 1.7; if (S.z.size < Math.min(18, 11 + S.t / 12)) spawnZ(Math.random() < .3 ? 1 : 0); }
+      if (!S.story && S.t > BOSS_AT && !h.boss) { h.boss = 1; if (S.t < BOSS_AT + 5) spawnZ(2); }
       if (S.md > 1) for (const f of S.f) if (f.pl === 99 && f.back < BACK_END + BACK_T && S.t >= f.back) { const o = S.f.find(q => !q.pl && mate(q.i, f.i)); if (!o) continue;
         const q = { x: o.x, z: o.z }, a = rnd(TAU); for (let k = 0; k < 5; k++) slide(q, Math.sin(a) * .4, Math.cos(a) * .4, F_R);
         Object.assign(f, { pl: 0, dn: 0, lf: (f.lf + 1) & 63, br: f.br >> 1, x: q.x, z: q.z, tx: q.x, tz: q.z, ammo: 3, cd: 0, dash: null, step: null, burn: null, stun: 0, slow: 0, hst: 0, conf: 0, sh: 0, shT: 0, shCd: 0, hurt: S.t, rev: S.t + 1, buf: S.t + 2, bfx: 'revive', ai: { t: 0 } }); f.hp = maxHp(f) * .7; FX.back(f, q.x, q.z); }
       const al = S.f.filter(f => !f.pl);
-      if (nTeams() <= 1 || S.t > 900) { const ts = [...new Set(al.sort((a, b) => b.hp - a.hp).map(f => team(f.i)))]; for (const f of S.f) { const n = ts.indexOf(team(f.i)); if (n >= 0) f.pl = n + 1; } S.ph = 2; S.clip = makeClip(); S.ff = false; S.z.clear(); S.p.clear(); S.d = []; h.end = now(); h.snap = 0; }
+      if (!S.story && (nTeams() <= 1 || S.t > 900)) { const ts = [...new Set(al.sort((a, b) => b.hp - a.hp).map(f => team(f.i)))]; for (const f of S.f) { const n = ts.indexOf(team(f.i)); if (n >= 0) f.pl = n + 1; } S.ph = 2; S.clip = makeClip(); S.ff = false; S.z.clear(); S.p.clear(); S.d = []; h.end = now(); h.snap = 0; }
     }
   }
   h.snap -= dt;
@@ -377,8 +377,9 @@ function botStep(f, dt) {
     else if (e && (S.t > 14 || e.d < 6) && e.d < 15) {
       if (e.d > w.rg * .7 || !(w.lob || sight(f.x, f.z, e.o.x, e.o.z))) { gx = e.o.x; gz = e.o.z; }
       else { const s = ai.side || 1; gx = f.x - (e.o.z - f.z) / e.d * 3 * s; gz = f.z + (e.o.x - f.x) / e.d * 3 * s; direct = true; }
-    } else if (pal && pal.d > 7) { gx = pal.o.x; gz = pal.o.z; }
-    else if (cr) { if (cr.d > Math.min(w.rg * .7, 7)) { gx = cr.o.x; gz = cr.o.z; } else { gx = f.x; gz = f.z; } }
+    } else if (S.story && f.i && S.f[0] && !S.f[0].pl) { gx = S.f[0].x; gz = S.f[0].z; } // na história os inimigos vão atrás do herói
+    else if (pal && pal.d > 7) { gx = pal.o.x; gz = pal.o.z; }
+    else if (cr && !S.story) { if (cr.d > Math.min(w.rg * .7, 7)) { gx = cr.o.x; gz = cr.o.z; } else { gx = f.x; gz = f.z; } }
     else { if (!ai.g || hyp(ai.g[0] - f.x, ai.g[1] - f.z) < 3 || hyp(...ai.g) > zr - 3 || Math.random() < .03) { const a = rnd(TAU), r = rnd(Math.max(0, zr * .6)); ai.g = [clamp(Math.sin(a) * r, -30, 30), clamp(Math.cos(a) * r, -30, 30)]; } [gx, gz] = ai.g; }
     [ai.x, ai.y] = direct ? [gx, gz] : pathStep(f.x, f.z, gx, gz);
   }
@@ -393,7 +394,7 @@ function botStep(f, dt) {
   if (!t && cr && M.alive[cr.o.i] && f.ammo > 1.5 && hyp(cr.o.x - f.x, cr.o.z - f.z) < w.rg * .9 && (w.lob || sight(f.x, f.z, cr.o.x, cr.o.z))) t = cr.o;
   if (!t || (!sup && f.ammo < 1)) return;
   const d = hyp(t.x - f.x, t.z - f.z), a = Math.atan2(t.x - f.x, t.z - f.z) + rnd(-.2, .2);
-  if (tryFire(f, sup, a, d)) { f.a = a; ai.sh = rnd(.5, 1.5) * clamp(c.re / c.vig / 1.3, .45, 1.2); }
+  if (tryFire(f, sup, a, d)) { f.a = a; ai.sh = rnd(.5, 1.5) * clamp(c.re / c.vig / 1.3, .45, 1.2) * (S.story && f.i ? .6 : 1); }
 }
 
 // ---------- Rede por quadro ----------

@@ -22,16 +22,16 @@ function env(R3, k) { if (envs[k]) return envs[k]; const e = ENV[k], w = 128, h 
 // leva o relevo do espaço da peça para o da câmera, mesmo com o osso girado
 const OBJN = `vec3 objn(vec3 N, vec3 d){ vec3 px = dFdx(vO), py = dFdy(vO), qx = dFdx(-vViewPosition), qy = dFdy(-vViewPosition); float E = dot(px, px), F = dot(px, py), G = dot(py, py), D = max(E * G - F * F, 1e-14), u = dot(d, px), v = dot(d, py); vec3 t = qx * (G * u - F * v) / D + qy * (E * v - F * u) / D; float l = length(t); return normalize(N + t * min(1., 1.2 / max(l, 1e-4))); }`;
 const BUMP = `vec3 bmp(vec3 N, float h, float k){ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, N), b = cross(N, sx); float dt = dot(sx, a); vec3 g = sign(dt) * (dFdx(h) * a + dFdy(h) * b); return normalize(abs(dt) * N - k * g); }`;
-function surf(o = {}, char = 0, sk = 0) { // char: sombra em degraus, como nas ilustrações; sk: visual escolhido
+function surf(o = {}, char = 0, sk = 0, rim = '#000000') { // char: sombra em degraus, como nas ilustrações; sk: visual escolhido
   const m = new X.MeshStandardMaterial({ vertexColors: true, roughness: .8, metalness: 0, ...o });
-  m.onBeforeCompile = s => { Object.assign(s.uniforms, U, { uC: { value: char }, uK: { value: sk } });
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, U, { uC: { value: char }, uK: { value: sk }, uR: { value: new X.Color(rim) } });
     s.vertexShader = 'attribute vec2 mt; varying vec2 vMt; varying vec3 vO, vON; uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vMt = mt; vO = position; vON = normal;
       #ifdef USE_INSTANCING
         vO = (instanceMatrix * vec4(position, 1.)).xyz;
       #endif
       if (mt.x > 9.5 && mt.x < 10.5) { float q = position.y * position.y * .05; transformed.x += sin(uT * 1.5 + vO.x * .9 + vO.z * .6) * q; transformed.z += cos(uT * 1.2 + vO.z * .8) * q * .7; }`);
-    s.fragmentShader = 'varying vec2 vMt; varying vec3 vO, vON; uniform sampler2D nT; uniform sampler2DArray tA; uniform float uD, uC, uK; float mR, mM, mG, mS; vec3 mN;\n' + s.fragmentShader.replace('void main() {', OBJN + '\nvoid main() {').replace('#include <color_fragment>', `#include <color_fragment>
+    s.fragmentShader = 'varying vec2 vMt; varying vec3 vO, vON; uniform sampler2D nT; uniform sampler2DArray tA; uniform float uD, uC, uK; uniform vec3 uR; float mR, mM, mG, mS; vec3 mN;\n' + s.fragmentShader.replace('void main() {', OBJN + '\nvoid main() {').replace('#include <color_fragment>', `#include <color_fragment>
       vec3 bw = pow(abs(normalize(vON)), vec3(5.)); bw /= bw.x + bw.y + bw.z;
       #define TR(k) (texture2D(nT, vO.zy * k) * bw.x + texture2D(nT, vO.xz * k) * bw.y + texture2D(nT, vO.xy * k) * bw.z)
       vec4 A = TR(.33), B = TR(1.25); vec3 c = diffuseColor.rgb; float id = floor(vMt.x + .5); mR = .85; mM = 0.; mG = 0.; mS = 0.; mN = vec3(0.); float h = .5;
@@ -60,6 +60,7 @@ function surf(o = {}, char = 0, sk = 0) { // char: sombra em degraus, como nas i
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (uD > .5) normal = objn(normal, mN);\nif (vMt.x > 9.5 && vMt.x < 10.5) normal = normalize((viewMatrix * vec4(normalize(vON).x * .5, .85, .4, 0.)).xyz);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mG * 1.5;')
       .replace('#include <opaque_fragment>', `float rm = pow(1. - max(dot(normalize(vViewPosition), normal), 0.), 3.); outgoingLight += (vec3(.3, .42, .62) * .3 + diffuseColor.rgb * .7) * rm * clamp(normal.y + .35, 0., 1.) * vMt.y * (1. - mG) * (vMt.x > 9.5 && vMt.x < 10.5 ? 0. : 1.);
+ outgoingLight *= 1. + .1 * uC; outgoingLight += uR * pow(1. - max(dot(normalize(vViewPosition), normal), 0.), 2.4) * vMt.y * (1. - mG) * (.55 + .45 * clamp(normal.y, 0., 1.));
  if (uC > .5 && mG < .9) { float A = dot(diffuseColor.rgb, vec3(.3, .59, .11)) + .015, I = dot(outgoingLight, vec3(.3, .59, .11)) / A, q = .34 + .42 * smoothstep(.62, .74, I) + .5 * smoothstep(1.25, 1.4, I); outgoingLight *= mix(1., q / max(I, .05), .2 * smoothstep(3., 1.8, I)); }
  #if NUM_DIR_LIGHTS > 0
  if (mS > 0.) { float w = dot(normal, directionalLights[0].direction), t = pow(max(0., dot(normalize(vViewPosition), -directionalLights[0].direction)), 3.); outgoingLight += diffuseColor.rgb * directionalLights[0].color * mS * uC * vMt.y * (vec3(.30, .075, .045) * smoothstep(-.45, .1, w) * (1. - smoothstep(.1, .55, w)) + vec3(.2, .09, .05) * t); }
@@ -70,8 +71,8 @@ const OL = outline(.0115, '#120d12');
 
 // ---------- Boneco articulado ----------
 const GLASS = new X.SphereGeometry(1, 26, 12, 0, TAU, 0, Math.PI / 2), GLM = new X.MeshStandardMaterial({ color: '#b48cf0', transparent: true, opacity: .15, roughness: .05, metalness: .1, depthWrite: false }); // cabine de vidro
-function model(d, scale = 1, lo = true, look = 0) {
-  const g = Art.build(d, lo), J = g.userData.J, mat = surf({}, 1, look), root = new X.Group(), B = J.p.map(() => new X.Bone());
+function model(d, scale = 1, lo = true, look = 0, rim) {
+  const g = Art.build(d, lo), J = g.userData.J, mat = surf({}, 1, look, rim), root = new X.Group(), B = J.p.map(() => new X.Bone());
   B.forEach((b, i) => { const p = J.p[i], q = J.par[i] < 0 ? [0, 0, 0] : J.p[J.par[i]]; b.position.set(p[0] - q[0], p[1] - q[1], p[2] - q[2]); (J.par[i] < 0 ? root : B[J.par[i]]).add(b); }); root.updateMatrixWorld(true);
   const sk = new X.Skeleton(B), a = new X.SkinnedMesh(g, mat), o = new X.SkinnedMesh(g, OL), I = new X.Matrix4(); a.castShadow = true; for (const m of [a, o]) { m.frustumCulled = false; root.add(m); m.bind(sk, I); }
   if (d.glass) { const [r, h, z] = d.glass, m = new X.Mesh(GLASS, GLM); m.scale.set(r, h, r); m.position.set(0, J.p[14] ? 2.5 - J.p[2][1] : 0, z - J.p[2][2]); m.renderOrder = 3; B[2].add(m); }
